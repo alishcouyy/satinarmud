@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PROCURE AI — Satınalma İdarəetmə və Qiymət Müqayisəsi</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: #0e1626;
+      --panel-2: #142038;
+      --border: #1e2f52;
+      --text: #eef3ff;
+      --muted: #8fa2c9;
+      --primary: #3b82f6;
+      --green: #10b981;
+      --green-soft: rgba(16, 185, 129, 0.14);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.14);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.14);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Inter, "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .topbar {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 18px;
+      letter-spacing: 0.2px;
+    }
+
+    .logo-pill {
+      background: linear-gradient(135deg, #3b82f6, #10b981);
+      color: #07101f;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+
+    .live-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+    }
+
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+
+    .container {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      min-height: calc(100vh - 61px);
+    }
+
+    @media (max-width: 980px) {
+      .container { grid-template-columns: 1fr; }
+    }
+
+    .sidebar {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .label-xs {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--muted);
+    }
+
+    .batch-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+
+    .batch-card:hover { border-color: #35528a; }
+    .batch-card.selected {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 1px var(--primary);
+    }
+
+    .batch-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .batch-title {
+      font-size: 14px;
+      font-weight: 700;
+      word-break: break-word;
+    }
+
+    .status-chip {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .chip-active { background: var(--green-soft); color: #34d399; }
+    .chip-stopped { background: var(--red-soft); color: #f87171; }
+
+    .batch-meta {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+
+    .btn-danger {
+      background: var(--red-soft);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      width: 100%;
+    }
+    .btn-danger:hover { background: var(--red); color: #fff; }
+
+    .btn-success {
+      background: var(--green-soft);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      width: 100%;
+    }
+    .btn-success:hover { background: var(--green); color: #fff; }
+
+    .btn-pick {
+      background: rgba(59, 130, 246, 0.15);
+      color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.35);
+    }
+    .btn-pick.picked {
+      background: var(--green);
+      color: #fff;
+      border-color: var(--green);
+    }
+
+    .content {
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .alert-stopped {
+      display: none;
+      background: var(--red-soft);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+      padding: 14px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+    }
+
+    .alert-stopped.visible { display: block; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 14px;
+    }
+
+    .kpi-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 15px;
+    }
+
+    .kpi-title { font-size: 12px; color: var(--muted); }
+    .kpi-value { font-size: 22px; font-weight: 700; margin-top: 6px; }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .item-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 14px;
+      overflow: hidden;
+    }
+
+    .item-head {
+      padding: 11px 16px;
+      background: rgba(255, 255, 255, 0.025);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      padding: 10px 14px;
+      text-align: left;
+      border-bottom: 1px solid rgba(30, 47, 82, 0.7);
+    }
+
+    th { font-size: 12px; color: var(--muted); font-weight: 600; }
+    tr:last-child td { border-bottom: none; }
+
+    tr.best-row { background: rgba(16, 185, 129, 0.11); }
+
+    .best-pill {
+      background: var(--green-soft);
+      color: #34d399;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 6px;
+      margin-left: 8px;
+    }
+
+    .log-box {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+
+    .log-row {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 12px;
+      font-size: 12px;
+      display: flex;
+      gap: 10px;
+    }
+
+    .log-time { color: var(--muted); white-space: nowrap; }
+    .empty-msg { color: var(--muted); font-size: 13px; padding: 10px 0; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="logo">
+      <span>PROCURE AI</span>
+      <span class="logo-pill">RAILWAY + n8n</span>
+    </div>
+    <div class="live-badge">
+      <span class="live-dot"></span>
+      <span id="syncText">Sinxronlaşdırılır...</span>
+    </div>
+  </div>
+
+  <div class="container">
+    <aside class="sidebar">
+      <div class="label-xs">İcra Olunan Excel Siyahıları</div>
+      <div id="batchesContainer"></div>
+    </aside>
+
+    <main class="content">
+      <div class="alert-stopped" id="stoppedAlert">
+        <strong>Proses dayandırılıb:</strong> Bu Excel siyahısı üzrə yeni mesaj/sənəd göndərilmir. Sonradan yazan satıcılara sistem avtomatik <strong>"Çox sağ ol, ehtiyac olmadı"</strong> cavabı verəcək.
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-title">Aktiv Excel Faylı</div>
+          <div class="kpi-value" id="kpiFile" style="font-size:15px;">—</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-title">Tapılan Satıcı</div>
+          <div class="kpi-value" id="kpiSuppliers">0</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-title">Gələn Təkliflər</div>
+          <div class="kpi-value" id="kpiQuotes">0</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-title">Ən Ucuz Cəm</div>
+          <div class="kpi-value" id="kpiBestTotal">0.00 AZN</div>
+        </div>
+      </div>
+
+      <section class="panel">
+        <div class="panel-header">
+          <div class="label-xs">Material Üzrə Qiymət və Şərt Müqayisəsi</div>
+        </div>
+        <div id="comparisonContainer"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <div class="label-xs">Proses Jurnalı</div>
+        </div>
+        <div class="log-box" id="logsContainer"></div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    let appState = { jobs: [], quotes: [], logs: [] };
+    let selectedBatchId = null;
+
+    async function loadState() {
+      try {
+        const resp = await fetch('/api/state', { cache: 'no-store' });
+        if (!resp.ok) throw new Error('Network response not ok');
+        appState = await resp.json();
+        if (!selectedBatchId && appState.jobs.length > 0) {
+          selectedBatchId = appState.jobs[0].job_id;
+        }
+        renderUI();
+        document.getElementById('syncText').textContent =
+          'Canlı · ' + new Date().toLocaleTimeString('az-AZ', { hour12: false });
+      } catch (err) {
+        document.getElementById('syncText').textContent = 'Server gözlənilir...';
+      }
+    }
+
+    async function stopBatch(jobId, ev) {
+      ev.stopPropagation();
+      await fetch(`/api/jobs/${encodeURIComponent(jobId)}/stop`, { method: 'POST' });
+      await loadState();
+    }
+
+    async function resumeBatch(jobId, ev) {
+      ev.stopPropagation();
+      await fetch(`/api/jobs/${encodeURIComponent(jobId)}/resume`, { method: 'POST' });
+      await loadState();
+    }
+
+    async function selectWinner(quoteId) {
+      await fetch(`/api/quotes/${encodeURIComponent(quoteId)}/select`, { method: 'POST' });
+      await loadState();
+    }
+
+    function renderUI() {
+      const batchesEl = document.getElementById('batchesContainer');
+      if (!appState.jobs.length) {
+        batchesEl.innerHTML = '<div class="empty-msg">Hələ Excel siyahısı yoxdur.</div>';
+      } else {
+        batchesEl.innerHTML = appState.jobs.map((job) => {
+          const isSelected = job.job_id === selectedBatchId;
+          const isStopped = job.status === 'stopped';
+          return `
+            <div class="batch-card ${isSelected ? 'selected' : ''}" onclick="selectedBatchId='${esc(job.job_id)}'; renderUI();">
+              <div class="batch-head">
+                <div class="batch-title">${esc(job.file_name)}</div>
+                <span class="status-chip ${isStopped ? 'chip-stopped' : 'chip-active'}">
+                  ${isStopped ? 'Dayandırılıb' : 'Aktiv'}
+                </span>
+              </div>
+              <div class="batch-meta">
+                Sahə: <b>${esc(job.category)}</b> · Ərazi: <b>${esc(job.region)}</b><br/>
+                Satıcı: ${job.suppliers_found || 0} · Göndərilən: ${job.messages_sent || 0}
+              </div>
+              ${
+                isStopped
+                  ? `<button class="btn btn-success" onclick="resumeBatch('${esc(job.job_id)}', event)">Prosesi Davam Etdir</button>`
+                  : `<button class="btn btn-danger" onclick="stopBatch('${esc(job.job_id)}', event)">Prosesi Dayandır</button>`
+              }
+            </div>
+          `;
+        }).join('');
+      }
+
+      const activeJob = appState.jobs.find((j) => j.job_id === selectedBatchId) || appState.jobs[0] || null;
+      document.getElementById('stoppedAlert').classList.toggle('visible', Boolean(activeJob && activeJob.status === 'stopped'));
+
+      const quotes = activeJob
+        ? appState.quotes.filter((q) => q.job_id === activeJob.job_id)
+        : appState.quotes;
+
+      document.getElementById('kpiFile').textContent = activeJob ? activeJob.file_name : '—';
+      document.getElementById('kpiSuppliers').textContent = activeJob ? (activeJob.suppliers_found || 0) : 0;
+      document.getElementById('kpiQuotes').textContent = quotes.length;
+
+      const grouped = {};
+      for (const q of quotes) {
+        const m = q.material || 'Digər material';
+        if (!grouped[m]) grouped[m] = [];
+        grouped[m].push(q);
+      }
+
+      let bestTotal = 0;
+      const compEl = document.getElementById('comparisonContainer');
+      const keys = Object.keys(grouped);
+
+      if (!keys.length) {
+        compEl.innerHTML = '<div class="empty-msg">Bu siyahı üzrə hələ satıcı qiyməti daxil olmayıb.</div>';
+      } else {
+        compEl.innerHTML = keys.map((matName) => {
+          const rows = [...grouped[matName]].sort((a, b) => {
+            const pa = typeof a.price === 'number' ? a.price : Infinity;
+            const pb = typeof b.price === 'number' ? b.price : Infinity;
+            return pa - pb;
+          });
+
+          const nums = rows.map((r) => r.price).filter((p) => typeof p === 'number' && !Number.isNaN(p));
+          const minPrice = nums.length ? Math.min(...nums) : null;
+          if (typeof minPrice === 'number') bestTotal += minPrice;
+
+          return `
+            <div class="item-card">
+              <div class="item-head">
+                <b>${esc(matName)}</b>
+                <span style="font-size:12px; color:var(--muted);">
+                  ${minPrice !== null ? `Ən ucuz: <b style="color:#34d399">${minPrice} AZN</b>` : 'Qiymət gözlənilir'}
+                </span>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Satıcı</th>
+                    <th>Əlaqə</th>
+                    <th>Qiymət</th>
+                    <th>Ödəniş Şərti</th>
+                    <th>Çatdırılma</th>
+                    <th>Seçim</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${rows.map((q) => {
+                    const isBest = minPrice !== null && q.price === minPrice;
+                    return `
+                      <tr class="${isBest ? 'best-row' : ''}">
+                        <td>
+                          ${esc(q.supplier_name)}
+                          ${isBest ? '<span class="best-pill">ƏN UCUZ</span>' : ''}
+                        </td>
+                        <td>${esc(q.phone || '—')}</td>
+                        <td><b>${q.price !== null ? q.price + ' AZN' : esc(q.price_raw || '—')}</b></td>
+                        <td>${esc(q.terms || '—')}</td>
+                        <td>${esc(q.delivery || '—')}</td>
+                        <td>
+                          <button
+                            class="btn btn-pick ${q.selected ? 'picked' : ''}"
+                            onclick="selectWinner('${esc(q.id)}')"
+                          >
+                            ${q.selected ? 'Qalib Seçildi' : 'Seç'}
+                          </button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          `;
+        }).join('');
+      }
+
+      document.getElementById('kpiBestTotal').textContent = bestTotal.toFixed(2) + ' AZN';
+
+      const logsEl = document.getElementById('logsContainer');
+      if (!appState.logs.length) {
+        logsEl.innerHTML = '<div class="empty-msg">Hələ qeyd yoxdur.</div>';
+      } else {
+        logsEl.innerHTML = appState.logs.map((l) => `
+          <div class="log-row">
+            <span class="log-time">[${esc(l.time)}]</span>
+            <span>${esc(l.message)}</span>
+          </div>
+        `).join('');
+      }
+    }
+
+    function esc(v) {
+      return String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    loadState();
+    setInterval(loadState, 4000);
+  </script>
+</body>
+</html>
