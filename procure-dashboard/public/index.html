@@ -3,535 +3,327 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PROCURE AI — Satınalma İdarəetmə və Qiymət Müqayisəsi</title>
-  <style>
-    :root {
-      --bg: #070b14;
-      --panel: #0e1626;
-      --panel-2: #142038;
-      --border: #1e2f52;
-      --text: #eef3ff;
-      --muted: #8fa2c9;
-      --primary: #3b82f6;
-      --green: #10b981;
-      --green-soft: rgba(16, 185, 129, 0.14);
-      --red: #ef4444;
-      --red-soft: rgba(239, 68, 68, 0.14);
-      --amber: #f59e0b;
-      --amber-soft: rgba(245, 158, 11, 0.14);
-    }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: Inter, "Segoe UI", system-ui, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-    }
-
-    .topbar {
-      background: var(--panel);
-      border-bottom: 1px solid var(--border);
-      padding: 14px 24px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 16px;
-      flex-wrap: wrap;
-    }
-
-    .logo {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 700;
-      font-size: 18px;
-      letter-spacing: 0.2px;
-    }
-
-    .logo-pill {
-      background: linear-gradient(135deg, #3b82f6, #10b981);
-      color: #07101f;
-      font-size: 11px;
-      font-weight: 800;
-      padding: 3px 8px;
-      border-radius: 6px;
-    }
-
-    .live-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 12px;
-      color: var(--muted);
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      padding: 6px 12px;
-      border-radius: 999px;
-    }
-
-    .live-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--green);
-      box-shadow: 0 0 8px var(--green);
-    }
-
-    .container {
-      display: grid;
-      grid-template-columns: 360px 1fr;
-      min-height: calc(100vh - 61px);
-    }
-
-    @media (max-width: 980px) {
-      .container { grid-template-columns: 1fr; }
-    }
-
-    .sidebar {
-      background: var(--panel);
-      border-right: 1px solid var(--border);
-      padding: 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .label-xs {
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.07em;
-      color: var(--muted);
-    }
-
-    .batch-card {
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px;
-      cursor: pointer;
-      transition: 0.15s ease;
-    }
-
-    .batch-card:hover { border-color: #35528a; }
-    .batch-card.selected {
-      border-color: var(--primary);
-      box-shadow: 0 0 0 1px var(--primary);
-    }
-
-    .batch-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 8px;
-      margin-bottom: 8px;
-    }
-
-    .batch-title {
-      font-size: 14px;
-      font-weight: 700;
-      word-break: break-word;
-    }
-
-    .status-chip {
-      font-size: 11px;
-      font-weight: 700;
-      padding: 3px 9px;
-      border-radius: 999px;
-      white-space: nowrap;
-    }
-
-    .chip-active { background: var(--green-soft); color: #34d399; }
-    .chip-stopped { background: var(--red-soft); color: #f87171; }
-
-    .batch-meta {
-      font-size: 12px;
-      color: var(--muted);
-      margin-bottom: 12px;
-    }
-
-    .btn {
-      border: none;
-      border-radius: 8px;
-      padding: 8px 12px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: 0.15s ease;
-    }
-
-    .btn-danger {
-      background: var(--red-soft);
-      color: #fca5a5;
-      border: 1px solid rgba(239, 68, 68, 0.35);
-      width: 100%;
-    }
-    .btn-danger:hover { background: var(--red); color: #fff; }
-
-    .btn-success {
-      background: var(--green-soft);
-      color: #6ee7b7;
-      border: 1px solid rgba(16, 185, 129, 0.35);
-      width: 100%;
-    }
-    .btn-success:hover { background: var(--green); color: #fff; }
-
-    .btn-pick {
-      background: rgba(59, 130, 246, 0.15);
-      color: #93c5fd;
-      border: 1px solid rgba(59, 130, 246, 0.35);
-    }
-    .btn-pick.picked {
-      background: var(--green);
-      color: #fff;
-      border-color: var(--green);
-    }
-
-    .content {
-      padding: 22px;
-      display: flex;
-      flex-direction: column;
-      gap: 18px;
-    }
-
-    .alert-stopped {
-      display: none;
-      background: var(--red-soft);
-      border: 1px solid rgba(239, 68, 68, 0.45);
-      color: #fecaca;
-      padding: 14px 16px;
-      border-radius: 12px;
-      font-size: 13px;
-    }
-
-    .alert-stopped.visible { display: block; }
-
-    .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 14px;
-    }
-
-    .kpi-box {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 15px;
-    }
-
-    .kpi-title { font-size: 12px; color: var(--muted); }
-    .kpi-value { font-size: 22px; font-weight: 700; margin-top: 6px; }
-
-    .panel {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 18px;
-    }
-
-    .panel-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 14px;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .item-card {
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      margin-bottom: 14px;
-      overflow: hidden;
-    }
-
-    .item-head {
-      padding: 11px 16px;
-      background: rgba(255, 255, 255, 0.025);
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13px;
-    }
-
-    th, td {
-      padding: 10px 14px;
-      text-align: left;
-      border-bottom: 1px solid rgba(30, 47, 82, 0.7);
-    }
-
-    th { font-size: 12px; color: var(--muted); font-weight: 600; }
-    tr:last-child td { border-bottom: none; }
-
-    tr.best-row { background: rgba(16, 185, 129, 0.11); }
-
-    .best-pill {
-      background: var(--green-soft);
-      color: #34d399;
-      font-size: 10px;
-      font-weight: 800;
-      padding: 2px 7px;
-      border-radius: 6px;
-      margin-left: 8px;
-    }
-
-    .log-box {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      max-height: 240px;
-      overflow-y: auto;
-    }
-
-    .log-row {
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 9px 12px;
-      font-size: 12px;
-      display: flex;
-      gap: 10px;
-    }
-
-    .log-time { color: var(--muted); white-space: nowrap; }
-    .empty-msg { color: var(--muted); font-size: 13px; padding: 10px 0; }
-  </style>
+  <title>PROCURE AI — Satınalma və Təklif Müqayisə Paneli</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
 </head>
-<body>
-  <div class="topbar">
-    <div class="logo">
-      <span>PROCURE AI</span>
-      <span class="logo-pill">RAILWAY + n8n</span>
-    </div>
-    <div class="live-badge">
-      <span class="live-dot"></span>
-      <span id="syncText">Sinxronlaşdırılır...</span>
-    </div>
-  </div>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased selection:bg-emerald-100 selection:text-emerald-900">
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
 
-  <div class="container">
-    <aside class="sidebar">
-      <div class="label-xs">İcra Olunan Excel Siyahıları</div>
-      <div id="batchesContainer"></div>
-    </aside>
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="h-11 w-11 rounded-xl bg-slate-900 text-white flex items-center justify-center font-bold text-lg shadow-sm shrink-0">
+            PA
+          </div>
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
+                PROCURE AI — Satınalma və Təklif Müqayisə Paneli
+              </h1>
+              <span id="connectionBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
+                <span class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                Canlı · Railway
+              </span>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+              WhatsApp təchizatçı sorğularının canlı idarəsi, prosesin dayandırılması və ən sərfəli təklif müqayisəsi
+            </p>
+          </div>
+        </div>
 
-    <main class="content">
-      <div class="alert-stopped" id="stoppedAlert">
-        <strong>Proses dayandırılıb:</strong> Bu Excel siyahısı üzrə yeni mesaj/sənəd göndərilmir. Sonradan yazan satıcılara sistem avtomatik <strong>"Çox sağ ol, ehtiyac olmadı"</strong> cavabı verəcək.
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="lastSyncText" class="text-xs text-slate-500 px-2">Yenilənir...</span>
+          <button
+            onclick="openSimulateModal()"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-medium shadow-sm transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            Yeni Təklif Əlavə Et
+          </button>
+
+          <button
+            onclick="refreshData(true)"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs sm:text-sm font-medium transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            Yenilə
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium uppercase tracking-wider text-slate-500">Aktiv Proseslər</span>
+          <span class="p-2 rounded-xl bg-emerald-50 text-emerald-600">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+          </span>
+        </div>
+        <div class="mt-3 flex items-baseline gap-2">
+          <span id="kpiActiveJobs" class="text-2xl font-bold text-slate-900">0</span>
+          <span id="kpiTotalJobs" class="text-xs text-slate-500">/ 0 cəmi siyahı</span>
+        </div>
       </div>
 
-      <div class="kpi-grid">
-        <div class="kpi-box">
-          <div class="kpi-title">Aktiv Excel Faylı</div>
-          <div class="kpi-value" id="kpiFile" style="font-size:15px;">—</div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium uppercase tracking-wider text-slate-500">Tapılan Satıcılar</span>
+          <span class="p-2 rounded-xl bg-blue-50 text-blue-600">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </span>
         </div>
-        <div class="kpi-box">
-          <div class="kpi-title">Tapılan Satıcı</div>
-          <div class="kpi-value" id="kpiSuppliers">0</div>
-        </div>
-        <div class="kpi-box">
-          <div class="kpi-title">Gələn Təkliflər</div>
-          <div class="kpi-value" id="kpiQuotes">0</div>
-        </div>
-        <div class="kpi-box">
-          <div class="kpi-title">Ən Ucuz Cəm</div>
-          <div class="kpi-value" id="kpiBestTotal">0.00 AZN</div>
+        <div class="mt-3 flex items-baseline gap-2">
+          <span id="kpiSuppliers" class="text-2xl font-bold text-slate-900">0</span>
+          <span id="kpiTotalQuotes" class="text-xs text-slate-500">təklif qeydə alınıb</span>
         </div>
       </div>
 
-      <section class="panel">
-        <div class="panel-header">
-          <div class="label-xs">Material Üzrə Qiymət və Şərt Müqayisəsi</div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium uppercase tracking-wider text-slate-500">Ən Sərfəli Ümumi Məbləğ</span>
+          <span class="p-2 rounded-xl bg-indigo-50 text-indigo-600">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </span>
         </div>
-        <div id="comparisonContainer"></div>
-      </section>
+        <div class="mt-3 flex items-baseline gap-2">
+          <span id="kpiBestTotal" class="text-2xl font-bold text-slate-900">0.00 ₼</span>
+          <span class="text-xs text-slate-500">minimum təkliflər üzrə</span>
+        </div>
+      </div>
 
-      <section class="panel">
-        <div class="panel-header">
-          <div class="label-xs">Proses Jurnalı</div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium uppercase tracking-wider text-slate-500">Potensial Qənaət</span>
+          <span class="p-2 rounded-xl bg-emerald-50 text-emerald-600">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </span>
         </div>
-        <div class="log-box" id="logsContainer"></div>
-      </section>
-    </main>
+        <div class="mt-3 flex items-baseline gap-2">
+          <span id="kpiSavings" class="text-2xl font-bold text-emerald-600">0.00 ₼</span>
+          <span class="text-xs text-slate-500">ən baha təklifə nisbətən</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="space-y-4">
+      <div>
+        <h2 class="text-base sm:text-lg font-bold text-slate-900">İcra Olunan Excel Siyahıları</h2>
+        <p class="text-xs sm:text-sm text-slate-500">
+          İstənilən siyahını dayandırdıqda yeni sorğu göndərilmir və sonradan yazan satıcılara avtomatik <span class="font-medium text-slate-700">"Çox sağ ol, ehtiyac olmadı."</span> cavabı gedir.
+        </p>
+      </div>
+      <div id="jobsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="p-5 border-b border-slate-200 space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">Materiallar Üzrə Qiymət və Şərt Müqayisəsi</h2>
+            <p class="text-xs sm:text-sm text-slate-500">
+              Heç bir satıcının təklifi silinmir — hər mal üzrə bütün qiymətlər yan-yana göstərilir və ən ucuzu avtomatik işarələnir.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-medium">
+              Seçilmiş Büdcə: <span id="selectedBudgetText" class="font-bold text-emerald-400">0.00 ₼</span>
+            </div>
+            <button
+              onclick="exportComparisonCSV()"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs sm:text-sm font-medium transition"
+            >
+              <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              CSV / Excel Yüklə
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Excel Siyahısı (Job)</label>
+            <select id="filterJob" onchange="renderAll()" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900">
+              <option value="ALL">Bütün siyahılar</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Sahə / Kateqoriya</label>
+            <select id="filterCategory" onchange="renderAll()" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900">
+              <option value="ALL">Hamısı</option>
+              <option value="Elektrik">Elektrik</option>
+              <option value="Santexnika">Santexnika</option>
+              <option value="Tikinti">Tikinti</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Sıralama</label>
+            <select id="sortMode" onchange="renderAll()" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900">
+              <option value="cheapest">Ən ucuz qiymətə görə</option>
+              <option value="item_order">Material sırasına görə</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Axtarış (Mal və ya Satıcı)</label>
+            <input
+              id="searchInput"
+              type="text"
+              oninput="renderAll()"
+              placeholder="Məs: Kabel, Avtomat, Dərnəgül..."
+              class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <th class="py-3.5 px-4">№</th>
+              <th class="py-3.5 px-4">Malın adı</th>
+              <th class="py-3.5 px-4">Ölçü / Miqdar</th>
+              <th class="py-3.5 px-4">Satıcı və Telefon</th>
+              <th class="py-3.5 px-4">Vahid Qiymət</th>
+              <th class="py-3.5 px-4">Cəmi</th>
+              <th class="py-3.5 px-4">Ödəniş Şərti</th>
+              <th class="py-3.5 px-4">Çatdırılma</th>
+              <th class="py-3.5 px-4">Tarix</th>
+              <th class="py-3.5 px-4 text-right">Seçim</th>
+            </tr>
+          </thead>
+          <tbody id="comparisonTableBody" class="divide-y divide-slate-200 text-xs sm:text-sm"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+      <div>
+        <h2 class="text-base sm:text-lg font-bold text-slate-900">Canlı Proses və Avto-Cavab Jurnalı</h2>
+        <p class="text-xs sm:text-sm text-slate-500">
+          Yeni Excel işləri, dayandırılan proseslər, seçilən qaliblər və gələn satıcı təklifləri burada görünür.
+        </p>
+      </div>
+      <div id="activityFeed" class="space-y-2.5 max-h-72 overflow-y-auto pr-1"></div>
+    </section>
+  </main>
+
+  <div id="simulateModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 max-w-lg w-full p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-base font-bold text-slate-900">Yeni Satıcı Təklifi Əlavə Et</h3>
+        <button onclick="closeSimulateModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <form id="quoteForm" onsubmit="handleAddQuote(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Excel Siyahısı (Job)</label>
+          <select id="modalJobId" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"></select>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Material adı</label>
+            <input id="modalMaterialName" type="text" required placeholder="Məs: NYM Kabel 3x2.5" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">Ölçü vahidi</label>
+              <input id="modalUnit" type="text" required value="metr" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">Miqdar</label>
+              <input id="modalQty" type="number" step="any" min="1" required value="200" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Satıcı / Mağaza adı</label>
+            <input id="modalSupplier" type="text" required placeholder="Məs: ElektroTopdan MMC" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Telefon nömrəsi</label>
+            <input id="modalPhone" type="text" required placeholder="994501234567" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Vahid qiymət (₼)</label>
+            <input id="modalPrice" type="number" step="0.01" min="0.01" required placeholder="1.45" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Ödəniş şərti</label>
+            <select id="modalPayment" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              <option value="Nağd">Nağd</option>
+              <option value="Köçürmə (ƏDV daxil)">Köçürmə (ƏDV daxil)</option>
+              <option value="Köçürmə (ƏDVsiz)">Köçürmə (ƏDVsiz)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Çatdırılma</label>
+            <select id="modalDelivery" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              <option value="Var (Pulsuz)">Var (Pulsuz)</option>
+              <option value="Var (Ödənişli)">Var (Ödənişli)</option>
+              <option value="Yox (Anbardan)">Yox (Anbardan)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+          <button type="button" onclick="closeSimulateModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50">
+            Ləğv et
+          </button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-sm">
+            Təklifi Əlavə Et
+          </button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <script>
-    let appState = { jobs: [], quotes: [], logs: [] };
-    let selectedBatchId = null;
-
-    async function loadState() {
-      try {
-        const resp = await fetch('/api/state', { cache: 'no-store' });
-        if (!resp.ok) throw new Error('Network response not ok');
-        appState = await resp.json();
-        if (!selectedBatchId && appState.jobs.length > 0) {
-          selectedBatchId = appState.jobs[0].job_id;
-        }
-        renderUI();
-        document.getElementById('syncText').textContent =
-          'Canlı · ' + new Date().toLocaleTimeString('az-AZ', { hour12: false });
-      } catch (err) {
-        document.getElementById('syncText').textContent = 'Server gözlənilir...';
-      }
-    }
-
-    async function stopBatch(jobId, ev) {
-      ev.stopPropagation();
-      await fetch(`/api/jobs/${encodeURIComponent(jobId)}/stop`, { method: 'POST' });
-      await loadState();
-    }
-
-    async function resumeBatch(jobId, ev) {
-      ev.stopPropagation();
-      await fetch(`/api/jobs/${encodeURIComponent(jobId)}/resume`, { method: 'POST' });
-      await loadState();
-    }
-
-    async function selectWinner(quoteId) {
-      await fetch(`/api/quotes/${encodeURIComponent(quoteId)}/select`, { method: 'POST' });
-      await loadState();
-    }
-
-    function renderUI() {
-      const batchesEl = document.getElementById('batchesContainer');
-      if (!appState.jobs.length) {
-        batchesEl.innerHTML = '<div class="empty-msg">Hələ Excel siyahısı yoxdur.</div>';
-      } else {
-        batchesEl.innerHTML = appState.jobs.map((job) => {
-          const isSelected = job.job_id === selectedBatchId;
-          const isStopped = job.status === 'stopped';
-          return `
-            <div class="batch-card ${isSelected ? 'selected' : ''}" onclick="selectedBatchId='${esc(job.job_id)}'; renderUI();">
-              <div class="batch-head">
-                <div class="batch-title">${esc(job.file_name)}</div>
-                <span class="status-chip ${isStopped ? 'chip-stopped' : 'chip-active'}">
-                  ${isStopped ? 'Dayandırılıb' : 'Aktiv'}
-                </span>
-              </div>
-              <div class="batch-meta">
-                Sahə: <b>${esc(job.category)}</b> · Ərazi: <b>${esc(job.region)}</b><br/>
-                Satıcı: ${job.suppliers_found || 0} · Göndərilən: ${job.messages_sent || 0}
-              </div>
-              ${
-                isStopped
-                  ? `<button class="btn btn-success" onclick="resumeBatch('${esc(job.job_id)}', event)">Prosesi Davam Etdir</button>`
-                  : `<button class="btn btn-danger" onclick="stopBatch('${esc(job.job_id)}', event)">Prosesi Dayandır</button>`
-              }
-            </div>
-          `;
-        }).join('');
-      }
-
-      const activeJob = appState.jobs.find((j) => j.job_id === selectedBatchId) || appState.jobs[0] || null;
-      document.getElementById('stoppedAlert').classList.toggle('visible', Boolean(activeJob && activeJob.status === 'stopped'));
-
-      const quotes = activeJob
-        ? appState.quotes.filter((q) => q.job_id === activeJob.job_id)
-        : appState.quotes;
-
-      document.getElementById('kpiFile').textContent = activeJob ? activeJob.file_name : '—';
-      document.getElementById('kpiSuppliers').textContent = activeJob ? (activeJob.suppliers_found || 0) : 0;
-      document.getElementById('kpiQuotes').textContent = quotes.length;
-
-      const grouped = {};
-      for (const q of quotes) {
-        const m = q.material || 'Digər material';
-        if (!grouped[m]) grouped[m] = [];
-        grouped[m].push(q);
-      }
-
-      let bestTotal = 0;
-      const compEl = document.getElementById('comparisonContainer');
-      const keys = Object.keys(grouped);
-
-      if (!keys.length) {
-        compEl.innerHTML = '<div class="empty-msg">Bu siyahı üzrə hələ satıcı qiyməti daxil olmayıb.</div>';
-      } else {
-        compEl.innerHTML = keys.map((matName) => {
-          const rows = [...grouped[matName]].sort((a, b) => {
-            const pa = typeof a.price === 'number' ? a.price : Infinity;
-            const pb = typeof b.price === 'number' ? b.price : Infinity;
-            return pa - pb;
-          });
-
-          const nums = rows.map((r) => r.price).filter((p) => typeof p === 'number' && !Number.isNaN(p));
-          const minPrice = nums.length ? Math.min(...nums) : null;
-          if (typeof minPrice === 'number') bestTotal += minPrice;
-
-          return `
-            <div class="item-card">
-              <div class="item-head">
-                <b>${esc(matName)}</b>
-                <span style="font-size:12px; color:var(--muted);">
-                  ${minPrice !== null ? `Ən ucuz: <b style="color:#34d399">${minPrice} AZN</b>` : 'Qiymət gözlənilir'}
-                </span>
-              </div>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Satıcı</th>
-                    <th>Əlaqə</th>
-                    <th>Qiymət</th>
-                    <th>Ödəniş Şərti</th>
-                    <th>Çatdırılma</th>
-                    <th>Seçim</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${rows.map((q) => {
-                    const isBest = minPrice !== null && q.price === minPrice;
-                    return `
-                      <tr class="${isBest ? 'best-row' : ''}">
-                        <td>
-                          ${esc(q.supplier_name)}
-                          ${isBest ? '<span class="best-pill">ƏN UCUZ</span>' : ''}
-                        </td>
-                        <td>${esc(q.phone || '—')}</td>
-                        <td><b>${q.price !== null ? q.price + ' AZN' : esc(q.price_raw || '—')}</b></td>
-                        <td>${esc(q.terms || '—')}</td>
-                        <td>${esc(q.delivery || '—')}</td>
-                        <td>
-                          <button
-                            class="btn btn-pick ${q.selected ? 'picked' : ''}"
-                            onclick="selectWinner('${esc(q.id)}')"
-                          >
-                            ${q.selected ? 'Qalib Seçildi' : 'Seç'}
-                          </button>
-                        </td>
-                      </tr>
-                    `;
-                  }).join('')}
-                </tbody>
-              </table>
-            </div>
-          `;
-        }).join('');
-      }
-
-      document.getElementById('kpiBestTotal').textContent = bestTotal.toFixed(2) + ' AZN';
-
-      const logsEl = document.getElementById('logsContainer');
-      if (!appState.logs.length) {
-        logsEl.innerHTML = '<div class="empty-msg">Hələ qeyd yoxdur.</div>';
-      } else {
-        logsEl.innerHTML = appState.logs.map((l) => `
-          <div class="log-row">
-            <span class="log-time">[${esc(l.time)}]</span>
-            <span>${esc(l.message)}</span>
-          </div>
-        `).join('');
-      }
-    }
+    let state = { jobs: [], quotes: [], logs: [] };
 
     function esc(v) {
       return String(v ?? '')
@@ -541,8 +333,400 @@
         .replace(/"/g, '&quot;');
     }
 
-    loadState();
-    setInterval(loadState, 4000);
+    function showToast(message, variant = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        info: 'bg-slate-900 text-white border-slate-700',
+        success: 'bg-emerald-700 text-white border-emerald-600',
+        warning: 'bg-rose-700 text-white border-rose-600'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto rounded-xl border px-4 py-3 text-xs sm:text-sm font-medium shadow-lg transition-all duration-300 ${colors[variant] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => el.remove(), 300);
+      }, 3500);
+    }
+
+    function normalizeCategory(cat) {
+      const s = String(cat || '').toLowerCase();
+      if (s.includes('elektr') || s.includes('kabel') || s.includes('auto')) return 'Elektrik';
+      if (s.includes('santex') || s.includes('boru') || s.includes('plumb')) return 'Santexnika';
+      if (s.includes('tikint') || s.includes('const')) return 'Tikinti';
+      return cat || 'Tikinti';
+    }
+
+    function normalizeState(raw) {
+      const jobs = (raw.jobs || []).map((j) => ({
+        id: j.job_id || j.id,
+        fileName: j.file_name || j.fileName || 'materials.xlsx',
+        category: normalizeCategory(j.category),
+        region: j.region || 'Bakı',
+        contacted: Number(j.suppliers_found ?? j.contacted ?? 0),
+        replied: Number(j.messages_sent ?? j.replied ?? 0),
+        status: j.status === 'stopped' ? 'stopped' : 'active',
+        createdAt: j.created_at || ''
+      }));
+
+      const quotes = (raw.quotes || []).map((q, idx) => {
+        const qty = Number(q.qty ?? q.quantity ?? 1) || 1;
+        const unitPrice = typeof q.price === 'number'
+          ? q.price
+          : (parseFloat(String(q.price ?? q.unitPrice ?? '0').replace(',', '.').replace(/[^\d.]/g, '')) || 0);
+        const jobObj = jobs.find((j) => j.id === (q.job_id || q.jobId));
+        return {
+          id: q.id,
+          jobId: q.job_id || q.jobId || (jobs[0]?.id ?? 'JOB-1'),
+          category: normalizeCategory(q.category || jobObj?.category || 'Tikinti'),
+          itemNo: Number(q.itemNo ?? (idx + 1)),
+          material: q.material || 'Material',
+          unit: q.unit || 'ədəd',
+          qty,
+          supplier: q.supplier_name || q.supplier || 'Satıcı',
+          phone: q.phone || '',
+          unitPrice,
+          payment: q.terms || q.payment || '—',
+          delivery: q.delivery || '—',
+          date: q.date || (q.created_at ? String(q.created_at).slice(0, 10) : ''),
+          selected: Boolean(q.selected)
+        };
+      });
+
+      const logs = (raw.logs || []).map((l) => ({
+        time: l.time || '',
+        type: l.type || 'info',
+        text: l.message || l.text || ''
+      }));
+
+      return { jobs, quotes, logs };
+    }
+
+    async function refreshData(showNotify = false) {
+      try {
+        const res = await fetch('/api/state', { cache: 'no-store' });
+        if (!res.ok) throw new Error('API xətası');
+        const json = await res.json();
+        state = normalizeState(json);
+        syncJobFilterOptions();
+        renderAll();
+        document.getElementById('lastSyncText').textContent =
+          'Canlı · ' + new Date().toLocaleTimeString('az-AZ', { hour12: false });
+        if (showNotify) showToast('Məlumatlar yeniləndi.', 'success');
+      } catch (err) {
+        document.getElementById('lastSyncText').textContent = 'Bağlantı gözlənilir...';
+      }
+    }
+
+    function syncJobFilterOptions() {
+      const select = document.getElementById('filterJob');
+      const prev = select.value;
+      select.innerHTML = '<option value="ALL">Bütün siyahılar</option>' +
+        state.jobs.map((j) => `<option value="${esc(j.id)}">${esc(j.id)} — ${esc(j.fileName)}</option>`).join('');
+      if ([...select.options].some((o) => o.value === prev)) {
+        select.value = prev;
+      }
+    }
+
+    async function toggleJobStatus(jobId) {
+      const job = state.jobs.find((j) => j.id === jobId);
+      if (!job) return;
+      const endpoint = job.status === 'active' ? 'stop' : 'resume';
+      const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/${endpoint}`, { method: 'POST' });
+      if (res.ok) {
+        await refreshData(false);
+        showToast(
+          endpoint === 'stop'
+            ? `${job.id} dayandırıldı! Yazan satıcılara "Çox sağ ol, ehtiyac olmadı." gedəcək.`
+            : `${job.id} yenidən aktiv edildi.`,
+          endpoint === 'stop' ? 'warning' : 'success'
+        );
+      }
+    }
+
+    async function toggleSelectWinner(quoteId) {
+      const res = await fetch(`/api/quotes/${encodeURIComponent(quoteId)}/select`, { method: 'POST' });
+      if (res.ok) {
+        await refreshData(false);
+      }
+    }
+
+    function openSimulateModal() {
+      const modal = document.getElementById('simulateModal');
+      const select = document.getElementById('modalJobId');
+      select.innerHTML = state.jobs.length
+        ? state.jobs.map((j) => `<option value="${esc(j.id)}">${esc(j.id)} — ${esc(j.fileName)} (${esc(j.category)})</option>`).join('')
+        : '<option value="JOB-MANUAL">JOB-MANUAL — Əl ilə siyahı</option>';
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeSimulateModal() {
+      const modal = document.getElementById('simulateModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function handleAddQuote(e) {
+      e.preventDefault();
+      const jobId = document.getElementById('modalJobId').value;
+      const payload = {
+        job_id: jobId,
+        material: document.getElementById('modalMaterialName').value.trim(),
+        unit: document.getElementById('modalUnit').value.trim(),
+        qty: parseFloat(document.getElementById('modalQty').value) || 1,
+        supplier_name: document.getElementById('modalSupplier').value.trim(),
+        phone: document.getElementById('modalPhone').value.trim(),
+        price: parseFloat(document.getElementById('modalPrice').value) || 0,
+        terms: document.getElementById('modalPayment').value,
+        delivery: document.getElementById('modalDelivery').value
+      };
+
+      const res = await fetch('/api/quotes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (res.ok) {
+        closeSimulateModal();
+        document.getElementById('quoteForm').reset();
+        await refreshData(false);
+        showToast('Yeni təklif əlavə olundu.', 'success');
+      }
+    }
+
+    function getFilteredQuotes() {
+      const jobFilter = document.getElementById('filterJob').value;
+      const catFilter = document.getElementById('filterCategory').value;
+      const search = document.getElementById('searchInput').value.trim().toLowerCase();
+
+      return state.quotes.filter((q) => {
+        if (jobFilter !== 'ALL' && q.jobId !== jobFilter) return false;
+        if (catFilter !== 'ALL' && q.category !== catFilter) return false;
+        if (search) {
+          const hay = `${q.material} ${q.supplier} ${q.phone} ${q.payment} ${q.delivery}`.toLowerCase();
+          if (!hay.includes(search)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderAll() {
+      const activeCount = state.jobs.filter((j) => j.status === 'active').length;
+      document.getElementById('kpiActiveJobs').textContent = activeCount;
+      document.getElementById('kpiTotalJobs').textContent = `/ ${state.jobs.length} cəmi siyahı`;
+
+      const uniquePhones = new Set(state.quotes.map((q) => q.phone || q.supplier));
+      document.getElementById('kpiSuppliers').textContent = uniquePhones.size;
+      document.getElementById('kpiTotalQuotes').textContent = `${state.quotes.length} təklif qeydə alınıb`;
+
+      const jobsGrid = document.getElementById('jobsGrid');
+      if (!state.jobs.length) {
+        jobsGrid.innerHTML = '<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-6 text-sm text-slate-500">Hələ Excel siyahısı yoxdur. n8n-dən ilk Excel sorğusu düşəndə burada görünəcək.</div>';
+      } else {
+        jobsGrid.innerHTML = state.jobs.map((job) => {
+          const isStopped = job.status === 'stopped';
+          return `
+            <div class="bg-white rounded-2xl border ${isStopped ? 'border-rose-200' : 'border-slate-200'} p-5 shadow-sm flex flex-col justify-between gap-4">
+              <div class="space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <span class="text-[11px] font-semibold text-slate-400">${esc(job.id)}</span>
+                    <h3 class="text-sm font-bold text-slate-900 break-all">${esc(job.fileName)}</h3>
+                  </div>
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 ${
+                    isStopped
+                      ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                      : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  }">
+                    <span class="h-1.5 w-1.5 rounded-full ${isStopped ? 'bg-rose-500' : 'bg-emerald-500'}"></span>
+                    ${isStopped ? 'Dayandırılıb' : 'Aktiv'}
+                  </span>
+                </div>
+                <div class="flex flex-wrap gap-2 text-xs text-slate-600 pt-1">
+                  <span class="px-2 py-0.5 rounded-md bg-slate-100 font-medium">${esc(job.category)}</span>
+                  <span class="px-2 py-0.5 rounded-md bg-slate-100">${esc(job.region)}</span>
+                </div>
+                ${
+                  isStopped
+                    ? `<div class="mt-2 p-2.5 rounded-xl bg-rose-50 border border-rose-100 text-[11px] text-rose-800 leading-relaxed">
+                        Yeni sorğular dayandırılıb. Yazana avtomatik: <b>"Çox sağ ol, ehtiyac olmadı."</b>
+                      </div>`
+                    : ''
+                }
+              </div>
+
+              <button
+                onclick="toggleJobStatus('${esc(job.id)}')"
+                class="w-full py-2 px-3 rounded-xl text-xs font-semibold transition ${
+                  isStopped
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    : 'bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200'
+                }"
+              >
+                ${isStopped ? 'Prosesi Davam Etdir' : 'Prosesi Dayandır'}
+              </button>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const filtered = getFilteredQuotes();
+      const sortMode = document.getElementById('sortMode').value;
+
+      const byMaterial = new Map();
+      for (const q of filtered) {
+        const key = `${q.jobId}::${q.material.toLowerCase()}`;
+        if (!byMaterial.has(key)) byMaterial.set(key, []);
+        byMaterial.get(key).push(q);
+      }
+
+      let bestTotal = 0;
+      let highestTotal = 0;
+      let selectedBudget = 0;
+      const rowsToRender = [];
+
+      for (const [, group] of byMaterial.entries()) {
+        const prices = group.map((x) => x.unitPrice).filter((p) => p > 0);
+        const minUnitPrice = prices.length ? Math.min(...prices) : null;
+        const maxUnitPrice = prices.length ? Math.max(...prices) : null;
+        const qty = group[0]?.qty || 1;
+
+        if (minUnitPrice !== null) bestTotal += minUnitPrice * qty;
+        if (maxUnitPrice !== null) highestTotal += maxUnitPrice * qty;
+
+        const chosen = group.find((x) => x.selected);
+        if (chosen) selectedBudget += chosen.unitPrice * chosen.qty;
+
+        const sortedGroup = [...group].sort((a, b) => {
+          if (sortMode === 'cheapest') return a.unitPrice - b.unitPrice;
+          return a.itemNo - b.itemNo;
+        });
+
+        sortedGroup.forEach((q) => {
+          rowsToRender.push({
+            ...q,
+            isCheapest: minUnitPrice !== null && q.unitPrice === minUnitPrice
+          });
+        });
+      }
+
+      if (sortMode === 'item_order') {
+        rowsToRender.sort((a, b) => a.itemNo - b.itemNo || a.unitPrice - b.unitPrice);
+      }
+
+      const savings = Math.max(0, highestTotal - bestTotal);
+      document.getElementById('kpiBestTotal').textContent = `${bestTotal.toFixed(2)} ₼`;
+      document.getElementById('kpiSavings').textContent = `${savings.toFixed(2)} ₼`;
+      document.getElementById('selectedBudgetText').textContent = `${selectedBudget.toFixed(2)} ₼`;
+
+      const tbody = document.getElementById('comparisonTableBody');
+      if (!rowsToRender.length) {
+        tbody.innerHTML = '<tr><td colspan="10" class="py-8 px-4 text-center text-slate-500">Seçilmiş filtrə uyğun təklif tapılmadı.</td></tr>';
+      } else {
+        tbody.innerHTML = rowsToRender.map((r) => {
+          const lineTotal = (r.unitPrice * r.qty).toFixed(2);
+          return `
+            <tr class="${r.isCheapest ? 'bg-emerald-50/60' : 'hover:bg-slate-50/80'} transition">
+              <td class="py-3.5 px-4 font-medium text-slate-500">${esc(r.itemNo)}</td>
+              <td class="py-3.5 px-4">
+                <div class="font-semibold text-slate-900 flex flex-wrap items-center gap-1.5">
+                  <span>${esc(r.material)}</span>
+                  ${
+                    r.isCheapest
+                      ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">ƏN UCUZ</span>'
+                      : ''
+                  }
+                </div>
+                <div class="text-[11px] text-slate-400">${esc(r.jobId)} · ${esc(r.category)}</div>
+              </td>
+              <td class="py-3.5 px-4 text-slate-700 whitespace-nowrap">${esc(r.qty)} ${esc(r.unit)}</td>
+              <td class="py-3.5 px-4">
+                <div class="font-medium text-slate-800">${esc(r.supplier)}</div>
+                <div class="text-xs text-slate-500">${esc(r.phone)}</div>
+              </td>
+              <td class="py-3.5 px-4 font-semibold ${r.isCheapest ? 'text-emerald-700' : 'text-slate-900'} whitespace-nowrap">
+                ${r.unitPrice.toFixed(2)} ₼
+              </td>
+              <td class="py-3.5 px-4 font-bold text-slate-900 whitespace-nowrap">${lineTotal} ₼</td>
+              <td class="py-3.5 px-4 text-slate-700 whitespace-nowrap">${esc(r.payment)}</td>
+              <td class="py-3.5 px-4 text-slate-700 whitespace-nowrap">${esc(r.delivery)}</td>
+              <td class="py-3.5 px-4 text-slate-500 whitespace-nowrap">${esc(r.date)}</td>
+              <td class="py-3.5 px-4 text-right whitespace-nowrap">
+                <button
+                  onclick="toggleSelectWinner('${esc(r.id)}')"
+                  class="px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                    r.selected
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-300'
+                  }"
+                >
+                  ${r.selected ? 'Seçildi ✓' : 'Seç'}
+                </button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      const feed = document.getElementById('activityFeed');
+      if (!state.logs.length) {
+        feed.innerHTML = '<div class="text-sm text-slate-500 py-4">Hələ proses jurnalı qeydi yoxdur.</div>';
+      } else {
+        feed.innerHTML = state.logs.map((l) => {
+          const badge =
+            l.type === 'stop'
+              ? 'bg-rose-100 text-rose-800'
+              : l.type === 'quote'
+              ? 'bg-emerald-100 text-emerald-800'
+              : 'bg-slate-100 text-slate-700';
+          return `
+            <div class="flex items-start gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs sm:text-sm">
+              <span class="px-2 py-0.5 rounded-md font-mono text-[11px] font-semibold shrink-0 ${badge}">${esc(l.time)}</span>
+              <p class="text-slate-700 leading-relaxed">${esc(l.text)}</p>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function exportComparisonCSV() {
+      const rows = getFilteredQuotes();
+      if (!rows.length) {
+        showToast('Yükləmək üçün təklif tapılmadı.', 'info');
+        return;
+      }
+      const headers = ['Job ID', 'Kateqoriya', 'Material', 'Miqdar', 'Vahid', 'Satıcı', 'Telefon', 'Vahid Qiymət', 'Cəmi', 'Ödəniş Şərti', 'Çatdırılma', 'Seçilib'];
+      const lines = [
+        headers.join(','),
+        ...rows.map((r) => [
+          r.jobId,
+          r.category,
+          `"${String(r.material).replace(/"/g, '""')}"`,
+          r.qty,
+          r.unit,
+          `"${String(r.supplier).replace(/"/g, '""')}"`,
+          r.phone,
+          r.unitPrice.toFixed(2),
+          (r.unitPrice * r.qty).toFixed(2),
+          `"${String(r.payment).replace(/"/g, '""')}"`,
+          `"${String(r.delivery).replace(/"/g, '""')}"`,
+          r.selected ? 'Bəli' : 'Xeyr'
+        ].join(','))
+      ];
+      const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'procure_muqayise.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    refreshData(false);
+    setInterval(() => refreshData(false), 4000);
   </script>
 </body>
 </html>
