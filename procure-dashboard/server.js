@@ -198,4 +198,107 @@ app.delete('/api/jobs/:jobId', (req, res) => {
   state.quotes = state.quotes.filter((q) => (q.job_id || q.jobId) !== jobId);
 
   if (state.jobs.length === beforeCount) {
-    return res.status(404).json({ ok: false, error: 'Job
+    return res.status(404).json({ ok: false, error: 'Job tapılmadı' });
+  }
+
+  addLog('info', `${jobId} işi və ona bağlı təkliflər bazadan silindi.`);
+  saveStateToDisk();
+  return res.json({ ok: true, deleted_job_id: jobId, state });
+});
+
+app.post('/api/quotes', (req, res) => {
+  const body = req.body || {};
+  const incomingList = Array.isArray(body.quotes)
+    ? body.quotes
+    : Array.isArray(body)
+    ? body
+    : [body];
+
+  const created = [];
+
+  for (const item of incomingList) {
+    const jobId = cleanText(item.job_id || item.jobId || body.job_id, '') || (state.jobs[0]?.id || 'JOB-1');
+    const material = cleanText(item.material, '');
+    const supplierName = cleanText(item.supplier_name || item.supplier, '');
+    const phone = cleanText(item.phone, '');
+    const price = parsePrice(item.price ?? item.unitPrice);
+    const qty = parseQty(item.qty ?? item.quantity);
+    const unit = cleanText(item.unit, 'ədəd');
+    const terms = cleanText(item.terms || item.payment, '—');
+    const delivery = cleanText(item.delivery, '—');
+
+    if (!material && price <= 0) {
+      continue;
+    }
+
+    const quoteObj = {
+      id: `Q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      job_id: jobId,
+      jobId,
+      material: material || 'Material',
+      unit,
+      qty,
+      supplier_name: supplierName || 'Satıcı',
+      supplier: supplierName || 'Satıcı',
+      phone,
+      price,
+      terms,
+      delivery,
+      date: formatBakuDate(),
+      selected: false,
+      created_at: new Date().toISOString()
+    };
+
+    state.quotes.push(quoteObj);
+    created.push(quoteObj);
+    addLog(
+      'quote',
+      `Yeni təklif: ${quoteObj.material} — ${price.toFixed(2)} AZN (${quoteObj.supplier_name})`
+    );
+  }
+
+  if (!created.length) {
+    return res.status(400).json({ ok: false, error: 'Keçərli təklif məlumatı gəlmədi' });
+  }
+
+  saveStateToDisk();
+  return res.json({ ok: true, count: created.length, quote: created[0], quotes: created });
+});
+
+app.post('/api/quotes/:quoteId/select', (req, res) => {
+  const { quoteId } = req.params;
+  const target = state.quotes.find((q) => q.id === quoteId);
+  if (!target) {
+    return res.status(404).json({ ok: false, error: 'Təklif tapılmadı' });
+  }
+
+  const nextSelected = !target.selected;
+  const sameJobId = target.job_id || target.jobId;
+  const sameMat = String(target.material || '').toLowerCase();
+
+  state.quotes.forEach((q) => {
+    const qJob = q.job_id || q.jobId;
+    if (qJob === sameJobId && String(q.material || '').toLowerCase() === sameMat) {
+      q.selected = false;
+    }
+  });
+
+  target.selected = nextSelected;
+  addLog(
+    'info',
+    nextSelected
+      ? `Qalib təklif seçildi: ${target.material} → ${target.supplier_name} (${Number(target.price || 0).toFixed(2)} AZN)`
+      : `Qalib seçimi ləğv edildi: ${target.material}`
+  );
+
+  saveStateToDisk();
+  return res.json({ ok: true, quote: target });
+});
+
+app.get('*', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+app.listen(PORT, () => {
+  console.log(`PROCURE AI server running on port ${PORT}`);
+});
