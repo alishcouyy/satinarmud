@@ -4,207 +4,198 @@ const path = require('path');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const DATA_FILE = path.join(__dirname, 'data.json');
+const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data', 'state.json');
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-function loadData() {
+function formatBakuTime(date = new Date()) {
+  return new Intl.DateTimeFormat('az-AZ', {
+    timeZone: 'Asia/Baku',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  }).format(date);
+}
+
+function formatBakuDate(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Baku',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(date);
+  const y = parts.find((p) => p.type === 'year')?.value || '2026';
+  const m = parts.find((p) => p.type === 'month')?.value || '11';
+  const d = parts.find((p) => p.type === 'day')?.value || '27';
+  return `${y}-${m}-${d}`;
+}
+
+function cleanText(val, fallback = '') {
+  if (val === null || val === undefined) return fallback;
+  const s = String(val).trim();
+  if (!s || s === '=' || s.startsWith('=') || s.toLowerCase() === 'null' || s.toLowerCase() === 'undefined') {
+    return fallback;
+  }
+  return s;
+}
+
+function parsePrice(val) {
+  if (typeof val === 'number') return Number.isFinite(val) && val > 0 ? val : 0;
+  const cleaned = cleanText(val, '');
+  if (!cleaned) return 0;
+  const num = parseFloat(cleaned.replace(',', '.').replace(/[^\d.]/g, ''));
+  return Number.isFinite(num) && num > 0 ? num : 0;
+}
+
+function parseQty(val) {
+  if (typeof val === 'number') return Number.isFinite(val) && val > 0 ? val : 1;
+  const cleaned = cleanText(val, '');
+  if (!cleaned) return 1;
+  const num = parseFloat(cleaned.replace(',', '.').replace(/[^\d.]/g, ''));
+  return Number.isFinite(num) && num > 0 ? num : 1;
+}
+
+let state = {
+  jobs: [],
+  quotes: [],
+  logs: []
+};
+
+function ensureDataDir() {
+  const dir = path.dirname(DATA_FILE);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+}
+
+function saveStateToDisk() {
+  try {
+    ensureDataDir();
+    fs.writeFileSync(DATA_FILE, JSON.stringify(state, null, 2), 'utf8');
+  } catch (err) {
+    console.error('State yazma xətası:', err);
+  }
+}
+
+function loadStateFromDisk() {
   try {
     if (fs.existsSync(DATA_FILE)) {
-      return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+      const raw = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+      state = {
+        jobs: Array.isArray(raw.jobs) ? raw.jobs : [],
+        quotes: Array.isArray(raw.quotes) ? raw.quotes : [],
+        logs: Array.isArray(raw.logs) ? raw.logs : []
+      };
+    } else {
+      saveStateToDisk();
     }
   } catch (err) {
-    console.error('Data load error:', err);
+    console.error('State oxuma xətası:', err);
   }
-  return {
-    jobs: [],
-    quotes: [],
-    logs: []
-  };
 }
 
-function saveData(data) {
-  fs.writeFileSync(DATA_FILE, JSON.stringify(data, null, 2), 'utf8');
-}
-
-function addLog(data, type, message, jobId = null) {
-  data.logs.unshift({
-    id: 'LOG-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-    time: new Date().toLocaleTimeString('az-AZ', { hour12: false }),
+function addLog(type, message) {
+  state.logs.unshift({
+    time: formatBakuTime(),
     type,
-    message,
-    job_id: jobId
+    message
   });
-  if (data.logs.length > 200) data.logs.length = 200;
+  if (state.logs.length > 200) {
+    state.logs = state.logs.slice(0, 200);
+  }
 }
 
-// Bütün vəziyyəti gətir
+loadStateFromDisk();
+
 app.get('/api/state', (req, res) => {
-  const data = loadData();
-  res.json(data);
+  res.json(state);
 });
 
-// Yeni Excel işi yarat və ya yenilə
-app.post('/api/jobs', (req, res) => {
-  const data = loadData();
-  const body = req.body || {};
-  const jobId = String(body.job_id || 'JOB-' + Date.now());
-
-  const existingIndex = data.jobs.findIndex((j) => j.job_id === jobId);
-  const jobObj = {
-    job_id: jobId,
-    file_name: body.file_name || 'materials.xlsx',
-    category: body.category || 'all',
-    region: body.region || 'Bakı',
-    status: body.status || 'active',
-    suppliers_found: Number(body.suppliers_found || 0),
-    messages_sent: Number(body.messages_sent || 0),
-    created_at: existingIndex >= 0 ? data.jobs[existingIndex].created_at : new Date().toISOString()
-  };
-
-  if (existingIndex >= 0) {
-    data.jobs[existingIndex] = { ...data.jobs[existingIndex], ...jobObj };
-  } else {
-    data.jobs.unshift(jobObj);
-  }
-
-  addLog(data, 'job', `Yeni iş qeydə alındı: ${jobObj.file_name} (${jobObj.region} / ${jobObj.category})`, jobId);
-  saveData(data);
-  res.json({ ok: true, job: jobObj });
-});
-
-// İşin statusunu yoxla (n8n satıcı mesajı gələndə çağıracaq)
 app.get('/api/jobs/status', (req, res) => {
-  const data = loadData();
-  const jobId = req.query.job_id;
+  const requestedJobId = cleanText(req.query.job_id, '');
+  let targetJob = null;
 
-  let job = null;
-  if (jobId) {
-    job = data.jobs.find((j) => j.job_id === String(jobId));
+  if (requestedJobId) {
+    targetJob = state.jobs.find((j) => (j.job_id || j.id) === requestedJobId) || null;
   } else {
-    // job_id verilməzsə ən son işi yoxla
-    job = data.jobs[0] || null;
+    targetJob = state.jobs.find((j) => j.status === 'active') || state.jobs[0] || null;
   }
 
-  res.json({
-    ok: true,
-    job_id: job ? job.job_id : null,
-    status: job ? job.status : 'active'
+  if (!targetJob) {
+    return res.json({ status: 'active', job_id: null });
+  }
+
+  return res.json({
+    status: targetJob.status === 'stopped' ? 'stopped' : 'active',
+    job_id: targetJob.job_id || targetJob.id,
+    file_name: targetJob.file_name || targetJob.fileName || ''
   });
 });
 
-// İşi dayandır
-app.post('/api/jobs/:id/stop', (req, res) => {
-  const data = loadData();
-  const job = data.jobs.find((j) => j.job_id === req.params.id);
-  if (!job) return res.status(404).json({ ok: false, error: 'Job not found' });
+app.post('/api/jobs', (req, res) => {
+  const body = req.body || {};
+  const rawJobId = cleanText(body.job_id || body.id, '');
+  const fileName = cleanText(body.file_name || body.fileName, 'materials.xlsx');
+  const jobId = rawJobId || `JOB-${Date.now()}`;
+  const category = cleanText(body.category, 'auto');
+  const region = cleanText(body.region, 'Bakı');
+  const status = body.status === 'stopped' ? 'stopped' : 'active';
 
-  job.status = 'stopped';
-  addLog(
-    data,
-    'stop',
-    `Proses dayandırıldı: ${job.file_name}. Yeni sorğular dayandırıldı, yazan satıcılara "Çox sağ ol, ehtiyac olmadı" cavabı veriləcək.`,
-    job.job_id
-  );
-  saveData(data);
-  res.json({ ok: true, job });
-});
-
-// İşi bərpa et
-app.post('/api/jobs/:id/resume', (req, res) => {
-  const data = loadData();
-  const job = data.jobs.find((j) => j.job_id === req.params.id);
-  if (!job) return res.status(404).json({ ok: false, error: 'Job not found' });
-
-  job.status = 'active';
-  addLog(data, 'resume', `Proses bərpa edildi: ${job.file_name}.`, job.job_id);
-  saveData(data);
-  res.json({ ok: true, job });
-});
-
-// Sayğacları yenilə (tapılan satıcı / göndərilən mesaj)
-app.post('/api/jobs/:id/stats', (req, res) => {
-  const data = loadData();
-  const job = data.jobs.find((j) => j.job_id === req.params.id);
-  if (!job) return res.status(404).json({ ok: false, error: 'Job not found' });
-
-  if (typeof req.body?.suppliers_found === 'number') {
-    job.suppliers_found = req.body.suppliers_found;
-  }
-  if (req.body?.increment_sent) {
-    job.messages_sent = Number(job.messages_sent || 0) + Number(req.body.increment_sent);
-  }
-  saveData(data);
-  res.json({ ok: true, job });
-});
-
-// Yeni satıcı təklifi əlavə et
-app.post('/api/quotes', (req, res) => {
-  const data = loadData();
-  const b = req.body || {};
-  const numericPrice = parseFloat(String(b.price ?? '').replace(',', '.').replace(/[^\d.]/g, ''));
-
-  const quote = {
-    id: 'Q-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
-    job_id: b.job_id || (data.jobs[0]?.job_id ?? 'JOB-DEFAULT'),
-    material: String(b.material || '').trim(),
-    supplier_name: String(b.supplier_name || 'Satıcı').trim(),
-    phone: String(b.phone || '').trim(),
-    price: Number.isFinite(numericPrice) ? numericPrice : null,
-    price_raw: String(b.price ?? ''),
-    terms: String(b.terms || '').trim(),
-    delivery: String(b.delivery || '').trim(),
-    selected: false,
+  const existingIndex = state.jobs.findIndex((j) => (j.job_id || j.id) === jobId);
+  const jobObj = {
+    id: jobId,
+    job_id: jobId,
+    file_name: fileName,
+    fileName,
+    category,
+    region,
+    status,
     created_at: new Date().toISOString()
   };
 
-  data.quotes.push(quote);
-  addLog(
-    data,
-    'quote',
-    `Yeni təklif: ${quote.supplier_name} — ${quote.material} (${quote.price ?? quote.price_raw} AZN, ${quote.terms || 'şərt qeyd olunmayıb'})`,
-    quote.job_id
-  );
-  saveData(data);
-  res.json({ ok: true, quote });
+  if (existingIndex >= 0) {
+    state.jobs[existingIndex] = { ...state.jobs[existingIndex], ...jobObj };
+  } else {
+    state.jobs.unshift(jobObj);
+    addLog('sent', `Yeni Excel işi yaradıldı: ${jobId} (${fileName})`);
+  }
+
+  saveStateToDisk();
+  return res.json({ ok: true, job: jobObj });
 });
 
-// Təklifi qalib kimi seç / seçimi ləğv et
-app.post('/api/quotes/:id/select', (req, res) => {
-  const data = loadData();
-  const target = data.quotes.find((q) => q.id === req.params.id);
-  if (!target) return res.status(404).json({ ok: false, error: 'Quote not found' });
-
-  const nextState = !target.selected;
-  // Eyni material və eyni iş üzrə digər təkliflərin seçimini sıfırla
-  data.quotes.forEach((q) => {
-    if (q.job_id === target.job_id && q.material === target.material) {
-      q.selected = false;
-    }
-  });
-  target.selected = nextState;
-
-  addLog(
-    data,
-    'select',
-    nextState
-      ? `Qalib təklif seçildi: ${target.material} -> ${target.supplier_name} (${target.price} AZN)`
-      : `Qalib seçimi ləğv edildi: ${target.material} -> ${target.supplier_name}`,
-    target.job_id
-  );
-
-  saveData(data);
-  res.json({ ok: true, quote: target });
+app.post('/api/jobs/:jobId/stop', (req, res) => {
+  const { jobId } = req.params;
+  const job = state.jobs.find((j) => (j.job_id || j.id) === jobId);
+  if (!job) {
+    return res.status(404).json({ ok: false, error: 'Job tapılmadı' });
+  }
+  job.status = 'stopped';
+  addLog('stop', `${jobId} (${job.file_name || job.fileName}) dayandırıldı. Yeni yazanlara "Çox sağ ol, ehtiyac olmadı." gedəcək.`);
+  saveStateToDisk();
+  return res.json({ ok: true, job });
 });
 
-// Test məlumatlarını təmizləmək istəsən
-app.post('/api/reset', (req, res) => {
-  const empty = { jobs: [], quotes: [], logs: [] };
-  saveData(empty);
-  res.json({ ok: true });
+app.post('/api/jobs/:jobId/resume', (req, res) => {
+  const { jobId } = req.params;
+  const job = state.jobs.find((j) => (j.job_id || j.id) === jobId);
+  if (!job) {
+    return res.status(404).json({ ok: false, error: 'Job tapılmadı' });
+  }
+  job.status = 'active';
+  addLog('sent', `${jobId} (${job.file_name || job.fileName}) yenidən aktiv edildi.`);
+  saveStateToDisk();
+  return res.json({ ok: true, job });
 });
 
-app.listen(PORT, () => {
-  console.log(`PROCURE Dashboard running on port ${PORT}`);
-});
+app.delete('/api/jobs/:jobId', (req, res) => {
+  const { jobId } = req.params;
+  const beforeCount = state.jobs.length;
+
+  state.jobs = state.jobs.filter((j) => (j.job_id || j.id) !== jobId);
+  state.quotes = state.quotes.filter((q) => (q.job_id || q.jobId) !== jobId);
+
+  if (state.jobs.length === beforeCount) {
+    return res.status(404).json({ ok: false, error: 'Job
