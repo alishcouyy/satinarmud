@@ -1,52 +1,176 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data', 'state.json');
 
-/* ---------------- Basic Auth (dashboard login) ---------------- */
+/* ---------------- Sessiya ilə giriş (20 dəqiqə) ---------------- */
 
 const DASH_USER = process.env.DASH_USER || 'admin';
 const DASH_PASS = process.env.DASH_PASS || '';
-
-// n8n kimi xarici sistemlər üçün ayrıca API açarı (ixtiyari, amma tövsiyə olunur)
 const API_KEY = process.env.API_KEY || '';
+const SESSION_TTL_MS = 20 * 60 * 1000;
+const COOKIE_NAME = 'pa_session';
 
-function timingSafeEqualStr(a, b) {
-  const crypto = require('crypto');
+const sessions = new Map(); // token -> { expiresAt }
+
+function safeEqual(a, b) {
   const bufA = Buffer.from(String(a));
   const bufB = Buffer.from(String(b));
   if (bufA.length !== bufB.length) return false;
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-function requireAuth(req, res, next) {
-  // Parol təyin olunmayıbsa, qoruma söndürülüb (lokal test üçün)
-  if (!DASH_PASS) return next();
-
-  // API açarı ilə gələn sorğular (n8n üçün)
-  if (API_KEY && req.headers['x-api-key'] && timingSafeEqualStr(req.headers['x-api-key'], API_KEY)) {
-    return next();
-  }
-
-  const header = req.headers.authorization || '';
-  if (header.startsWith('Basic ')) {
-    const decoded = Buffer.from(header.slice(6), 'base64').toString('utf8');
-    const idx = decoded.indexOf(':');
-    const user = idx >= 0 ? decoded.slice(0, idx) : '';
-    const pass = idx >= 0 ? decoded.slice(idx + 1) : '';
-    if (timingSafeEqualStr(user, DASH_USER) && timingSafeEqualStr(pass, DASH_PASS)) {
-      return next();
-    }
-  }
-
-  res.set('WWW-Authenticate', 'Basic realm="PROCURE AI"');
-  return res.status(401).send('Giriş tələb olunur');
+function parseCookies(header = '') {
+  const out = {};
+  header.split(';').forEach((part) => {
+    const idx = part.indexOf('=');
+    if (idx > -1) out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+  });
+  return out;
 }
 
-// Hər sorğu üçün yoxlama, statik fayllar daxil
+function createSession(res) {
+  const token = crypto.randomBytes(32).toString('hex');
+  sessions.set(token, { expiresAt: Date.now() + SESSION_TTL_MS });
+  res.setHeader(
+    'Set-Cookie',
+    `${COOKIE_NAME}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_MS / 1000}`
+  );
+}
+
+function getValidSession(req) {
+  const token = parseCookies(req.headers.cookie)[COOKIE_NAME];
+  if (!token) return null;
+  const s = sessions.get(token);
+  if (!s) return null;
+  if (Date.now() > s.expiresAt) {
+    sessions.delete(token);
+    return null;
+  }
+  return token;
+}
+
+function touchSession(req) {
+  const token = getValidSession(req);
+  if (token) sessions.get(token).expiresAt = Date.now() + SESSION_TTL_MS;
+  return token;
+}
+
+const LOGIN_PAGE = `<!DOCTYPE html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PROCURE AI — Giriş</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] } } } };
+  </script>
+  <style>
+    body {
+      background: radial-gradient(circle at 20% 20%, #1e293b 0%, #0f172a 45%, #020617 100%);
+      min-height: 100vh;
+    }
+    .glass {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+    }
+    .glass-input {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #f8fafc;
+    }
+    .glass-input::placeholder { color: rgba(226, 232, 240, 0.5); }
+    .glass-input:focus {
+      outline: none;
+      border-color: rgba(52, 211, 153, 0.7);
+      box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.18);
+    }
+  </style>
+</head>
+<body class="font-sans antialiased text-slate-100 flex items-center justify-center p-4">
+  <div class="glass rounded-3xl p-8 w-full max-w-sm space-y-6">
+    <div class="text-center space-y-3">
+      <div class="mx-auto h-14 w-14 rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 flex items-center justify-center font-bold text-xl text-white shadow-lg shadow-emerald-900/40">PA</div>
+      <div>
+        <h1 class="text-xl font-bold tracking-tight">PROCURE AI</h1>
+        <p class="text-xs text-slate-400 mt-1">Satınalma və təklif müqayisə paneli</p>
+      </div>
+    </div>
+
+    <form method="POST" action="/login" class="space-y-4">
+      <div>
+        <label class="block text-xs font-medium text-slate-300 mb-1.5">İstifadəçi adı</label>
+        <input name="username" required autocomplete="username" placeholder="istifadəçi adı"
+          class="glass-input w-full rounded-xl px-4 py-2.5 text-sm transition" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-300 mb-1.5">Parol</label>
+        <input name="password" type="password" required autocomplete="current-password" placeholder="••••••••"
+          class="glass-input w-full rounded-xl px-4 py-2.5 text-sm transition" />
+      </div>
+
+      ERROR_PLACEHOLDER
+
+      <button type="submit"
+        class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white text-sm font-semibold shadow-lg shadow-emerald-900/30 transition">
+        Daxil ol
+      </button>
+    </form>
+
+    <p class="text-center text-[11px] text-slate-500">Təhlükəsiz giriş · sessiya 20 dəqiqə</p>
+  </div>
+</body>
+</html>`;
+
+function renderLogin(errorHtml = '') {
+  return LOGIN_PAGE.replace('ERROR_PLACEHOLDER', errorHtml);
+}
+
+app.get('/login', (req, res) => {
+  if (getValidSession(req)) return res.redirect('/');
+  res.type('html').send(renderLogin());
+});
+
+app.post('/login', express.urlencoded({ extended: false }), (req, res) => {
+  const { username = '', password = '' } = req.body || {};
+  const ok = DASH_PASS && safeEqual(username, DASH_USER) && safeEqual(password, DASH_PASS);
+  if (!ok) {
+    return res.status(401).type('html').send(
+      renderLogin('<p class="text-xs text-rose-300 text-center">Yanlış istifadəçi adı və ya parol</p>')
+    );
+  }
+  createSession(res);
+  return res.redirect('/');
+});
+
+app.post('/logout', (req, res) => {
+  const token = parseCookies(req.headers.cookie)[COOKIE_NAME];
+  if (token) sessions.delete(token);
+  res.setHeader('Set-Cookie', `${COOKIE_NAME}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0`);
+  res.redirect('/login');
+});
+
+function requireAuth(req, res, next) {
+  if (!DASH_PASS) return next();
+  if (API_KEY && req.headers['x-api-key'] && safeEqual(req.headers['x-api-key'], API_KEY)) return next();
+  if (touchSession(req)) return next();
+  if (req.path.startsWith('/api/')) {
+    return res.status(401).json({ ok: false, error: 'Sessiya bitib, yenidən daxil ol' });
+  }
+  return res.redirect('/login');
+}
+
 app.use(requireAuth);
 
 app.use(express.json({ limit: '10mb' }));
@@ -283,7 +407,6 @@ app.post('/api/quotes', (req, res) => {
     const qty = parseNumber(item.qty ?? item.quantity, 1) || 1;
     const price = Math.max(0, parseNumber(item.price ?? item.unit_price ?? item.unitPrice, 0));
 
-    // Dublikat yoxlaması: eyni job, satıcı, mal, miqdar və qiymət təkrar gəlsə, saxlanmır
     const dupKey = [jobId, supplierKey, material.toLowerCase(), String(qty), String(price)].join('|');
     const isDuplicate = state.quotes.some((q) => {
       const k = [
@@ -319,6 +442,7 @@ app.post('/api/quotes', (req, res) => {
       terms: cleanText(item.terms || item.payment, '—'),
       delivery: cleanText(item.delivery, '—'),
       date: cleanText(item.date, formatBakuDate()),
+      discount_total_percent: Math.min(100, Math.max(0, parseNumber(item.discount_total_percent ?? item.discount, 0))),
       selected: false,
       created_at: new Date().toISOString()
     };
@@ -369,7 +493,6 @@ app.get('/api/suppliers/summary', (req, res) => {
   const map = new Map();
 
   for (const q of state.quotes) {
-    // Sorğu faylı (source: 'request') təklif kimi göstərilmir
     if ((q.source || 'supplier') === 'request') continue;
 
     const jobId = q.job_id || q.jobId;
@@ -389,7 +512,8 @@ app.get('/api/suppliers/summary', (req, res) => {
         delivery: q.delivery || '—',
         date: q.date || '',
         items_count: 0,
-        total: 0,
+        subtotal: 0,
+        discount_percent: 0,
         min_unit_price: Infinity,
         lines: []
       });
@@ -398,7 +522,8 @@ app.get('/api/suppliers/summary', (req, res) => {
     const s = map.get(key);
     const lineTotal = Number(((q.price || 0) * (q.qty || 1)).toFixed(2));
     s.items_count += 1;
-    s.total += lineTotal;
+    s.subtotal += lineTotal;
+    if (q.discount_total_percent) s.discount_percent = q.discount_total_percent;
     s.min_unit_price = Math.min(s.min_unit_price, q.price || 0);
     s.lines.push({
       id: q.id,
@@ -412,12 +537,17 @@ app.get('/api/suppliers/summary', (req, res) => {
     });
   }
 
-  const suppliers = [...map.values()].map((s) => ({
-    ...s,
-    total: Number(s.total.toFixed(2)),
-    min_unit_price: s.min_unit_price === Infinity ? 0 : s.min_unit_price,
-    lines: s.lines.sort((a, b) => (a.item_no || 0) - (b.item_no || 0))
-  }));
+  const suppliers = [...map.values()].map((s) => {
+    const subtotal = Number(s.subtotal.toFixed(2));
+    const total = Number((subtotal * (1 - s.discount_percent / 100)).toFixed(2));
+    return {
+      ...s,
+      subtotal,
+      total,
+      min_unit_price: s.min_unit_price === Infinity ? 0 : s.min_unit_price,
+      lines: s.lines.sort((a, b) => (a.item_no || 0) - (b.item_no || 0))
+    };
+  });
 
   res.json({ ok: true, suppliers });
 });
