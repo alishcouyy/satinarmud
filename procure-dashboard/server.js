@@ -236,9 +236,26 @@ app.post('/api/quotes', (req, res) => {
     const supplierName = cleanText(item.supplier_name || item.supplier, 'Satıcı');
     const phone = cleanText(item.phone, '');
     const supplierKey = (phone || supplierName).toLowerCase();
+    const source = cleanText(item.source, 'supplier');
+    const qty = parseNumber(item.qty ?? item.quantity, 1) || 1;
+    const price = Math.max(0, parseNumber(item.price ?? item.unit_price ?? item.unitPrice, 0));
+
+    // Dublikat yoxlaması: eyni job, satıcı, mal, miqdar və qiymət təkrar gəlsə, saxlanmır
+    const dupKey = [jobId, supplierKey, material.toLowerCase(), String(qty), String(price)].join('|');
+    const isDuplicate = state.quotes.some((q) => {
+      const k = [
+        q.job_id || q.jobId,
+        (q.phone || q.supplier_name || '').toLowerCase(),
+        String(q.material || '').toLowerCase(),
+        String(q.qty),
+        String(q.price)
+      ].join('|');
+      return k === dupKey && (q.source || 'supplier') === source;
+    });
+    if (isDuplicate) continue;
 
     const sameSupplierInJob = state.quotes.filter(
-      (q) => (q.job_id || q.jobId) === jobId && (q.phone || q.supplier_name).toLowerCase() === supplierKey
+      (q) => (q.job_id || q.jobId) === jobId && (q.phone || q.supplier_name || '').toLowerCase() === supplierKey
     ).length;
     const itemNo = parseNumber(item.item_no ?? item.itemNo, sameSupplierInJob + 1);
 
@@ -247,14 +264,15 @@ app.post('/api/quotes', (req, res) => {
       job_id: jobId,
       jobId,
       item_no: itemNo,
+      source,
       category: normalizeCategoryServer(item.category || job.category),
       material,
       unit: cleanText(item.unit, 'ədəd'),
-      qty: parseNumber(item.qty ?? item.quantity, 1) || 1,
+      qty,
       supplier_name: supplierName,
       supplier: supplierName,
       phone,
-      price: Math.max(0, parseNumber(item.price ?? item.unit_price ?? item.unitPrice, 0)),
+      price,
       terms: cleanText(item.terms || item.payment, '—'),
       delivery: cleanText(item.delivery, '—'),
       date: cleanText(item.date, formatBakuDate()),
@@ -267,7 +285,7 @@ app.post('/api/quotes', (req, res) => {
   }
 
   if (!created.length) {
-    return res.status(400).json({ ok: false, error: 'Keçərli təklif məlumatı gəlmədi' });
+    return res.status(400).json({ ok: false, error: 'Keçərli və ya təkrarlanmayan təklif məlumatı gəlmədi' });
   }
 
   addLog('quote', `${created.length} sətir təklif qeydə alındı (${created[0].supplier_name}, ${created[0].job_id}).`);
@@ -308,6 +326,9 @@ app.get('/api/suppliers/summary', (req, res) => {
   const map = new Map();
 
   for (const q of state.quotes) {
+    // Sorğu faylı (source: 'request') təklif kimi göstərilmir
+    if ((q.source || 'supplier') === 'request') continue;
+
     const jobId = q.job_id || q.jobId;
     if (jobFilter && jobId !== jobFilter) continue;
 
