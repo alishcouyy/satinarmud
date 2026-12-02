@@ -7,12 +7,13 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data', 'state.json');
 
-/* ---------------- Sessiya ilə giriş (20 dəqiqə) ---------------- */
+/* ---------------- Sessiya ilə giriş ---------------- */
 
 const DASH_USER = process.env.DASH_USER || 'admin';
 const DASH_PASS = process.env.DASH_PASS || '';
 const API_KEY = process.env.API_KEY || '';
-const SESSION_TTL_MS = 20 * 60 * 1000;
+const SESSION_MIN_DEFAULT = 20;
+let SESSION_TTL_MS = SESSION_MIN_DEFAULT * 60 * 1000;
 const COOKIE_NAME = 'pa_session';
 
 const sessions = new Map(); // token -> { expiresAt }
@@ -128,7 +129,7 @@ const LOGIN_PAGE = `<!DOCTYPE html>
       </button>
     </form>
 
-    <p class="text-center text-[11px] text-slate-500">Təhlükəsiz giriş · sessiya 20 dəqiqə</p>
+    <p class="text-center text-[11px] text-slate-500">Təhlükəsiz giriş · sessiya müddəti parametrlərdən dəyişir</p>
   </div>
 </body>
 </html>`;
@@ -175,6 +176,21 @@ app.use(requireAuth);
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
+
+/* ---------------- Settings (sessiya müddəti) ---------------- */
+
+app.get('/api/settings', (req, res) => {
+  res.json({ session_minutes: SESSION_TTL_MS / 60000 });
+});
+
+app.post('/api/settings', (req, res) => {
+  const minutes = parseInt(req.body?.session_minutes, 10);
+  if (!minutes || minutes < 1 || minutes > 1440) {
+    return res.status(400).json({ ok: false, error: 'Müddət 1–1440 dəqiqə olmalıdır' });
+  }
+  SESSION_TTL_MS = minutes * 60 * 1000;
+  return res.json({ ok: true, session_minutes: minutes });
+});
 
 /* ---------------- Helpers ---------------- */
 
