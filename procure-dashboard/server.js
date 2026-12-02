@@ -6,6 +6,49 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data', 'state.json');
 
+/* ---------------- Basic Auth (dashboard login) ---------------- */
+
+const DASH_USER = process.env.DASH_USER || 'admin';
+const DASH_PASS = process.env.DASH_PASS || '';
+
+// n8n kimi xarici sistemlər üçün ayrıca API açarı (ixtiyari, amma tövsiyə olunur)
+const API_KEY = process.env.API_KEY || '';
+
+function timingSafeEqualStr(a, b) {
+  const crypto = require('crypto');
+  const bufA = Buffer.from(String(a));
+  const bufB = Buffer.from(String(b));
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function requireAuth(req, res, next) {
+  // Parol təyin olunmayıbsa, qoruma söndürülüb (lokal test üçün)
+  if (!DASH_PASS) return next();
+
+  // API açarı ilə gələn sorğular (n8n üçün)
+  if (API_KEY && req.headers['x-api-key'] && timingSafeEqualStr(req.headers['x-api-key'], API_KEY)) {
+    return next();
+  }
+
+  const header = req.headers.authorization || '';
+  if (header.startsWith('Basic ')) {
+    const decoded = Buffer.from(header.slice(6), 'base64').toString('utf8');
+    const idx = decoded.indexOf(':');
+    const user = idx >= 0 ? decoded.slice(0, idx) : '';
+    const pass = idx >= 0 ? decoded.slice(idx + 1) : '';
+    if (timingSafeEqualStr(user, DASH_USER) && timingSafeEqualStr(pass, DASH_PASS)) {
+      return next();
+    }
+  }
+
+  res.set('WWW-Authenticate', 'Basic realm="PROCURE AI"');
+  return res.status(401).send('Giriş tələb olunur');
+}
+
+// Hər sorğu üçün yoxlama, statik fayllar daxil
+app.use(requireAuth);
+
 app.use(express.json({ limit: '10mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
