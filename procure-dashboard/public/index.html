@@ -45,7 +45,6 @@
   </header>
 
   <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
-    <!-- KPI -->
     <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
         <span class="text-xs font-medium uppercase tracking-wider text-slate-500">Aktiv Proseslər</span>
@@ -71,7 +70,6 @@
       </div>
     </section>
 
-    <!-- Jobs -->
     <section class="space-y-4">
       <div>
         <h2 class="text-base sm:text-lg font-bold">İcra Olunan Excel Siyahıları</h2>
@@ -80,7 +78,6 @@
       <div id="jobsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
     </section>
 
-    <!-- Supplier summary -->
     <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
       <div class="p-5 border-b border-slate-200 space-y-4">
         <div>
@@ -139,7 +136,6 @@
       </div>
     </section>
 
-    <!-- Activity -->
     <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
       <div>
         <h2 class="text-base sm:text-lg font-bold">Canlı Proses və Avto-Cavab Jurnalı</h2>
@@ -148,7 +144,6 @@
     </section>
   </main>
 
-  <!-- Add quote modal -->
   <div id="simulateModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/50 p-4">
     <div class="bg-white rounded-2xl border border-slate-200 max-w-lg w-full p-6 shadow-xl space-y-4">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -385,6 +380,8 @@
         document.getElementById('quoteForm').reset();
         await refreshData(false);
         showToast('Yeni təklif əlavə olundu.', 'success');
+      } else {
+        showToast('Təklif əlavə olunmadı (təkrar və ya boş məlumat).', 'warning');
       }
     }
 
@@ -442,6 +439,7 @@
           quotes.push({
             job_id: jobId,
             item_no: itemNo,
+            source: 'supplier',
             material,
             unit: unit || 'ədəd',
             qty,
@@ -465,8 +463,9 @@
         });
 
         if (res.ok) {
+          const data = await res.json();
           await refreshData(false);
-          showToast(`${quotes.length} sətir yükləndi.`, 'success');
+          showToast(`${data.count} sətir yükləndi (təkrarlar atıldı).`, 'success');
         } else {
           showToast('Yükləmə xətası.', 'warning');
         }
@@ -499,16 +498,11 @@
     }
 
     function renderAll() {
-      // KPI
       const activeCount = state.jobs.filter((j) => j.status === 'active').length;
       document.getElementById('kpiActiveJobs').textContent = activeCount;
       document.getElementById('kpiTotalJobs').textContent = `/ ${state.jobs.length} cəmi siyahı`;
       document.getElementById('kpiTotalQuotes').textContent = `${state.quotes.length} təklif sətri`;
 
-      const uniqueSuppliers = new Set(state.quotes.map((q) => q.jobId + '|' + q.id.split('-')[0] + '|' + (groups.find(() => false) ? '' : '')));
-      document.getElementById('kpiSuppliers').textContent = groups.length;
-
-      // Jobs grid
       const jobsGrid = document.getElementById('jobsGrid');
       if (!state.jobs.length) {
         jobsGrid.innerHTML = '<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-6 text-sm text-slate-500">Hələ Excel siyahısı yoxdur.</div>';
@@ -544,7 +538,6 @@
         }).join('');
       }
 
-      // Supplier summary
       let list = getFilteredGroups();
       const sortMode = document.getElementById('sortMode').value;
       if (sortMode === 'cheapest') list.sort((a, b) => a.total - b.total);
@@ -564,9 +557,8 @@
         tbody.innerHTML = '<tr><td colspan="10" class="py-8 px-4 text-center text-slate-500">Filtrə uyğun satıcı təklifi tapılmadı.</td></tr>';
       } else {
         tbody.innerHTML = list.map((g, i) => {
-          const key = g.key;
-          const enc = encodeURIComponent(key);
-          const isOpen = expandedKeys.has(key);
+          const enc = encodeURIComponent(g.key);
+          const isOpen = expandedKeys.has(g.key);
           const isCheapest = g.total > 0 && g.total === minTotal;
           return `
             <tr class="${isCheapest ? 'bg-emerald-50/60' : 'hover:bg-slate-50/80'}">
@@ -595,7 +587,6 @@
         }).join('');
       }
 
-      // Activity
       const feed = document.getElementById('activityFeed');
       if (!state.logs.length) {
         feed.innerHTML = '<div class="text-sm text-slate-500 py-4">Hələ proses jurnalı qeydi yoxdur.</div>';
@@ -647,30 +638,61 @@
         </tr>`;
     }
 
-    /* ---------- CSV export (görünən sətirlər) ---------- */
+    /* ---------- CSV export (görünən sətirlər, Excel-uyğun) ---------- */
 
     function exportComparisonCSV() {
       const rows = visibleGroups.flatMap((g) => g.lines.map((l) => ({ g, l })));
+
       if (!rows.length) {
         showToast('Yükləmək üçün təklif tapılmadı.', 'info');
         return;
       }
-      const headers = ['Job ID', 'Satıcı', 'Telefon', '№', 'Material', 'Miqdar', 'Vahid', 'Vahid Qiymət', 'Cəmi', 'Ödəniş', 'Çatdırılma', 'Seçilib'];
-      const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-      const lines = [
-        headers.join(','),
-        ...rows.map(({ g, l }) => [
-          q(g.job_id), q(g.supplier_name), q(g.phone), l.item_no, q(l.material),
-          l.qty, q(l.unit), Number(l.unit_price).toFixed(2), Number(l.line_total).toFixed(2),
-          q(g.payment), q(g.delivery), l.selected ? 'Bəli' : 'Xeyr'
-        ].join(','))
+
+      // Mətn sahəsi: dırnaqda, quote-lar ikiləşdirilir
+      const txt = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      // Telefon: ="..." formasında, Excel elmi formata çevirmir
+      const phone = (v) => `="${String(v ?? '').replace(/[^\d+]/g, '')}"`;
+      // Rəqəm: 2 onluq
+      const num = (v) => Number(v || 0).toFixed(2);
+
+      const headers = [
+        'Job ID', 'Satıcı', 'Telefon', 'Sıra №', 'Malın adı',
+        'Miqdar', 'Ölçü vahidi', 'Vahid qiymət (AZN)', 'Cəmi (AZN)',
+        'Ödəniş', 'Çatdırılma', 'Seçilib'
       ];
-      const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+
+      const lines = [headers.join(',')];
+      let grandTotal = 0;
+
+      for (const { g, l } of rows) {
+        const lineTotal = Number(l.line_total || 0);
+        grandTotal += lineTotal;
+        lines.push([
+          txt(g.job_id),
+          txt(g.supplier_name),
+          phone(g.phone),
+          l.item_no ?? '',
+          txt(l.material),
+          Number(l.qty || 0),
+          txt(l.unit),
+          num(l.unit_price),
+          num(lineTotal),
+          txt(g.payment),
+          txt(g.delivery),
+          l.selected ? 'Bəli' : 'Xeyr'
+        ].join(','));
+      }
+
+      lines.push(['', '', '', '', '', '', '', 'YEKUN', num(grandTotal), '', '', ''].join(','));
+
+      const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'procure_muqayise.csv';
+      a.download = `procure_muqayise_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
       a.click();
+      a.remove();
       URL.revokeObjectURL(url);
     }
 
