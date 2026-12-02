@@ -1,3 +1,308 @@
+const express = require('express');
+const fs = require('fs');
+const path = require('path');
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data', 'state.json');
+
+app.use(express.json({ limit: '10mb' }));
+app.use(express.static(path.join(__dirname, 'public')));
+
+/* ---------------- Helpers ---------------- */
+
+function formatBakuTime(date = new Date()) {
+  return new Intl.DateTimeFormat('az-AZ', {
+    timeZone: 'Asia/Baku',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  }).format(date);
+}
+
+function formatBakuDate(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Baku',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(date);
+  const y = parts.find((p) => p.type === 'year')?.value;
+  const m = parts.find((p) => p.type === 'month')?.value;
+  const d = parts.find((p) => p.type === 'day')?.value;
+  return `${y}-${m}-${d}`;
+}
+
+function cleanText(val, fallback = '') {
+  if (val === null || val === undefined) return fallback;
+  const s = String(val).trim();
+  if (!s || s === '=' || s.toLowerCase() === 'null' || s.toLowerCase() === 'undefined') {
+    return fallback;
+  }
+  return s;
+}
+
+function parseNumber(val, fallback = 0) {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : fallback;
+  const cleaned = cleanText(val, '');
+  if (!cleaned) return fallback;
+  const num = parseFloat(cleaned.replace(/\s/g, '').replace(',', '.').replace(/[^\d.\-]/g, ''));
+  return Number.isFinite(num) ? num : fallback;
+}
+
+function normalizeCategoryServer(cat) {
+  const s = String(cat || '').toLowerCase();
+  if (s.includes('elektr') || s.includes('kabel')) return 'Elektrik';
+  if (s.includes('santex') || s.includes('boru') || s.includes('plumb')) return 'Santexnika';
+  if (s.includes('tikint') || s.includes('const')) return 'Tikinti';
+  return cleanText(cat, 'Tikinti');
+}
+
+/* ---------------- State ---------------- */
+
+let state = { jobs: [], quotes: [], logs: [] };
+
+function ensureDataDir() {
+  const dir = path.dirname(DATA_FILE);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+}
+
+function saveStateToDisk() {
+  try {
+    ensureDataDir();
+    fs.writeFileSync(DATA_FILE, JSON.stringify(state, null, 2), 'utf8');
+  } catch (err) {
+    console.error('State yazma xətası:', err);
+  }
+}
+
+function loadStateFromDisk() {
+  try {
+    if (fs.existsSync(DATA_FILE)) {
+      const raw = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+      state = {
+        jobs: Array.isArray(raw.jobs) ? raw.jobs : [],
+        quotes: Array.isArray(raw.quotes) ? raw.quotes : [],
+        logs: Array.isArray(raw.logs) ? raw.logs : []
+      };
+    } else {
+      saveStateToDisk();
+    }
+  } catch (err) {
+    console.error('State oxuma xətası:', err);
+  }
+}
+
+function addLog(type, message) {
+  state.logs.unshift({ time: formatBakuTime(), type, message });
+  if (state.logs.length > 200) state.logs = state.logs.slice(0, 200);
+}
+
+function getJobId(job) {
+  return job.job_id || job.id;
+}
+
+function findJob(jobId) {
+  return state.jobs.find((j) => getJobId(j) === jobId) || null;
+}
+
+function ensureJob(jobId, extra = {}) {
+  let job = findJob(jobId);
+  if (!job) {
+    job = {
+      id: jobId,
+      job_id: jobId,
+      file_name: extra.file_name || 'materials.xlsx',
+      fileName: extra.file_name || 'materials.xlsx',
+      category: extra.category || 'auto',
+      region: extra.region || 'Bakı',
+      status: 'active',
+      created_at: new Date().toISOString()
+    };
+    state.jobs.unshift(job);
+  }
+  return job;
+}
+
+loadStateFromDisk();
+
+/* ---------------- Routes: state & jobs ---------------- */
+
+app.get('/api/state', (req, res) => {
+  res.json(state);
+});
+
+app.get('/api/jobs/status', (req, res) => {
+  const requestedJobId = cleanText(req.query.job_id, '');
+  let targetJob = null;
+
+  if (requestedJobId) {
+    targetJob = findJob(requestedJobId);
+  } else {
+    targetJob = state.jobs.find((j) => j.status === 'active') || state.jobs[0] || null;
+  }
+
+  if (!targetJob) {
+    return res.json({ status: 'active', job_id: null });
+  }
+
+  return res.json({
+    status: targetJob.status === 'stopped' ? 'stopped' : 'active',
+    job_id: getJobId(targetJob),
+    file_name: targetJob.file_name || targetJob.fileName || ''
+  });
+});
+
+app.post('/api/jobs', (req, res) => {
+  const body = req.body || {};
+  const rawJobId = cleanText(body.job_id || body.id, '');
+  const jobId = rawJobId || `JOB-${Date.now()}`;
+  const fileName = cleanText(body.file_name || body.fileName, 'materials.xlsx');
+  const category = cleanText(body.category, 'auto');
+  const region = cleanText(body.region, 'Bakı');
+  const status = body.status === 'stopped' ? 'stopped' : 'active';
+
+  const existing = findJob(jobId);
+  if (existing) {
+    existing.file_name = fileName;
+    existing.fileName = fileName;
+    existing.category = category;
+    existing.region = region;
+    existing.status = status;
+    saveStateToDisk();
+    return res.json({ ok: true, job: existing });
+  }
+
+  const job = ensureJob(jobId, { file_name: fileName, category, region });
+  job.status = status;
+  addLog('sent', `Yeni Excel işi yaradıldı: ${jobId} (${fileName})`);
+  saveStateToDisk();
+  return res.json({ ok: true, job });
+});
+
+app.post('/api/jobs/:jobId/stop', (req, res) => {
+  const job = findJob(req.params.jobId);
+  if (!job) return res.status(404).json({ ok: false, error: 'Job tapılmadı' });
+
+  job.status = 'stopped';
+  addLog('stop', `${getJobId(job)} (${job.file_name || job.fileName}) dayandırıldı. Yeni yazanlara "Çox sağ ol, ehtiyac olmadı." gedəcək.`);
+  saveStateToDisk();
+  return res.json({ ok: true, job });
+});
+
+app.post('/api/jobs/:jobId/resume', (req, res) => {
+  const job = findJob(req.params.jobId);
+  if (!job) return res.status(404).json({ ok: false, error: 'Job tapılmadı' });
+
+  job.status = 'active';
+  addLog('sent', `${getJobId(job)} (${job.file_name || job.fileName}) yenidən aktiv edildi.`);
+  saveStateToDisk();
+  return res.json({ ok: true, job });
+});
+
+app.delete('/api/jobs/:jobId', (req, res) => {
+  const jobId = req.params.jobId;
+  const before = state.jobs.length;
+
+  state.jobs = state.jobs.filter((j) => getJobId(j) !== jobId);
+  state.quotes = state.quotes.filter((q) => (q.job_id || q.jobId) !== jobId);
+
+  if (state.jobs.length === before) {
+    return res.status(404).json({ ok: false, error: 'Job tapılmadı' });
+  }
+
+  addLog('info', `${jobId} işi və ona bağlı təkliflər bazadan silindi.`);
+  saveStateToDisk();
+  return res.json({ ok: true, deleted_job_id: jobId, state });
+});
+
+/* ---------------- Routes: quotes ---------------- */
+
+app.post('/api/quotes', (req, res) => {
+  const body = req.body || {};
+  const incoming = Array.isArray(body.quotes) ? body.quotes : Array.isArray(body) ? body : [body];
+  const created = [];
+
+  for (const item of incoming) {
+    const material = cleanText(item.material, '');
+    if (!material) continue;
+
+    const jobId = cleanText(item.job_id || item.jobId || body.job_id, '') ||
+      getJobId(state.jobs.find((j) => j.status === 'active') || state.jobs[0] || {}) ||
+      'JOB-MANUAL';
+
+    const job = ensureJob(jobId);
+    const supplierName = cleanText(item.supplier_name || item.supplier, 'Satıcı');
+    const phone = cleanText(item.phone, '');
+    const supplierKey = (phone || supplierName).toLowerCase();
+
+    const sameSupplierInJob = state.quotes.filter(
+      (q) => (q.job_id || q.jobId) === jobId && (q.phone || q.supplier_name).toLowerCase() === supplierKey
+    ).length;
+    const itemNo = parseNumber(item.item_no ?? item.itemNo, sameSupplierInJob + 1);
+
+    const quoteObj = {
+      id: `Q-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      job_id: jobId,
+      jobId,
+      item_no: itemNo,
+      category: normalizeCategoryServer(item.category || job.category),
+      material,
+      unit: cleanText(item.unit, 'ədəd'),
+      qty: parseNumber(item.qty ?? item.quantity, 1) || 1,
+      supplier_name: supplierName,
+      supplier: supplierName,
+      phone,
+      price: Math.max(0, parseNumber(item.price ?? item.unit_price ?? item.unitPrice, 0)),
+      terms: cleanText(item.terms || item.payment, '—'),
+      delivery: cleanText(item.delivery, '—'),
+      date: cleanText(item.date, formatBakuDate()),
+      selected: false,
+      created_at: new Date().toISOString()
+    };
+
+    state.quotes.push(quoteObj);
+    created.push(quoteObj);
+  }
+
+  if (!created.length) {
+    return res.status(400).json({ ok: false, error: 'Keçərli təklif məlumatı gəlmədi' });
+  }
+
+  addLog('quote', `${created.length} sətir təklif qeydə alındı (${created[0].supplier_name}, ${created[0].job_id}).`);
+  saveStateToDisk();
+  return res.json({ ok: true, count: created.length, quote: created[0], quotes: created });
+});
+
+app.post('/api/quotes/:quoteId/select', (req, res) => {
+  const target = state.quotes.find((q) => q.id === req.params.quoteId);
+  if (!target) return res.status(404).json({ ok: false, error: 'Təklif tapılmadı' });
+
+  const nextSelected = !target.selected;
+  const jobId = target.job_id || target.jobId;
+  const mat = String(target.material || '').toLowerCase();
+
+  state.quotes.forEach((q) => {
+    if ((q.job_id || q.jobId) === jobId && String(q.material || '').toLowerCase() === mat) {
+      q.selected = false;
+    }
+  });
+
+  target.selected = nextSelected;
+  addLog(
+    'info',
+    nextSelected
+      ? `Qalib təklif seçildi: ${target.material} → ${target.supplier_name} (${Number(target.price).toFixed(2)} AZN)`
+      : `Qalib seçimi ləğv edildi: ${target.material}`
+  );
+
+  saveStateToDisk();
+  return res.json({ ok: true, quote: target });
+});
+
+/* ---------------- Route: supplier summary ---------------- */
+
 app.get('/api/suppliers/summary', (req, res) => {
   const jobFilter = cleanText(req.query.job_id, '');
   const map = new Map();
@@ -6,35 +311,59 @@ app.get('/api/suppliers/summary', (req, res) => {
     const jobId = q.job_id || q.jobId;
     if (jobFilter && jobId !== jobFilter) continue;
 
-    const key = `${q.phone || q.supplier_name}|${jobId}`;
+    const supplierKey = (q.phone || q.supplier_name || q.supplier || '').toLowerCase();
+    const key = `${supplierKey}|${jobId}`;
+
     if (!map.has(key)) {
       map.set(key, {
-        supplier_name: q.supplier_name || q.supplier,
-        phone: q.phone,
+        key,
+        supplier_name: q.supplier_name || q.supplier || 'Satıcı',
+        phone: q.phone || '',
         job_id: jobId,
+        category: q.category || 'Tikinti',
+        payment: q.terms || '—',
+        delivery: q.delivery || '—',
+        date: q.date || '',
         items_count: 0,
         total: 0,
         min_unit_price: Infinity,
-        max_unit_price: 0,
-        payment: q.terms,
-        delivery: q.delivery,
-        date: q.date,
-        quote_ids: []
+        lines: []
       });
     }
+
     const s = map.get(key);
+    const lineTotal = Number(((q.price || 0) * (q.qty || 1)).toFixed(2));
     s.items_count += 1;
-    s.total += (q.price || 0) * (q.qty || 1);
+    s.total += lineTotal;
     s.min_unit_price = Math.min(s.min_unit_price, q.price || 0);
-    s.max_unit_price = Math.max(s.max_unit_price, q.price || 0);
-    s.quote_ids.push(q.id);
+    s.lines.push({
+      id: q.id,
+      item_no: q.item_no,
+      material: q.material,
+      unit: q.unit,
+      qty: q.qty,
+      unit_price: q.price,
+      line_total: lineTotal,
+      selected: Boolean(q.selected)
+    });
   }
 
-  const summary = [...map.values()].map((s) => ({
+  const suppliers = [...map.values()].map((s) => ({
     ...s,
     total: Number(s.total.toFixed(2)),
-    min_unit_price: s.min_unit_price === Infinity ? 0 : s.min_unit_price
+    min_unit_price: s.min_unit_price === Infinity ? 0 : s.min_unit_price,
+    lines: s.lines.sort((a, b) => (a.item_no || 0) - (b.item_no || 0))
   }));
 
-  res.json({ ok: true, suppliers: summary });
+  res.json({ ok: true, suppliers });
+});
+
+/* ---------------- Fallback ---------------- */
+
+app.get('*', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
+app.listen(PORT, () => {
+  console.log(`PROCURE AI server running on port ${PORT}`);
 });
