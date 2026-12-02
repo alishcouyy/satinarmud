@@ -38,6 +38,9 @@
           <button onclick="document.getElementById('importFile').click()" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs sm:text-sm font-medium">Excel / CSV Yüklə</button>
           <button onclick="exportComparisonCSV()" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs sm:text-sm font-medium">CSV Export</button>
           <button onclick="refreshData(true)" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs sm:text-sm font-medium">Yenilə</button>
+          <form method="POST" action="/logout" class="inline">
+            <button type="submit" class="px-3.5 py-2 rounded-xl bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs sm:text-sm font-medium">Çıx</button>
+          </form>
           <input type="file" id="importFile" accept=".csv,.xlsx,.xls" class="hidden" onchange="handleImportFile(event)" />
         </div>
       </div>
@@ -285,6 +288,10 @@
           fetch('/api/state', { cache: 'no-store' }),
           fetch('/api/suppliers/summary', { cache: 'no-store' })
         ]);
+        if (sRes.status === 401 || gRes.status === 401) {
+          window.location.href = '/login';
+          return;
+        }
         if (!sRes.ok || !gRes.ok) throw new Error('API xətası');
         state = normalizeState(await sRes.json());
         groups = (await gRes.json()).suppliers || [];
@@ -385,7 +392,7 @@
       }
     }
 
-    /* ---------- Excel / CSV import (sətir-sətir, sıra qorunur) ---------- */
+    /* ---------- Excel / CSV import ---------- */
 
     function pickValue(row, keywords) {
       const keys = Object.keys(row);
@@ -573,7 +580,11 @@
               <td class="py-3.5 px-4 text-slate-600 text-xs">${esc(g.job_id)}<br>${esc(g.category)}</td>
               <td class="py-3.5 px-4">${g.items_count} mal</td>
               <td class="py-3.5 px-4">${g.min_unit_price.toFixed(2)} ₼</td>
-              <td class="py-3.5 px-4 font-bold">${g.total.toFixed(2)} ₼</td>
+              <td class="py-3.5 px-4 font-bold">
+                ${g.discount_percent ? `<span class="line-through text-slate-400 text-xs font-normal">${Number(g.subtotal).toFixed(2)} ₼</span><br>` : ''}
+                ${g.total.toFixed(2)} ₼
+                ${g.discount_percent ? `<span class="text-emerald-600 text-[10px] font-semibold">-${g.discount_percent}%</span>` : ''}
+              </td>
               <td class="py-3.5 px-4">${esc(g.payment)}</td>
               <td class="py-3.5 px-4">${esc(g.delivery)}</td>
               <td class="py-3.5 px-4 text-slate-500">${esc(g.date)}</td>
@@ -638,7 +649,7 @@
         </tr>`;
     }
 
-    /* ---------- CSV export (görünən sətirlər, Excel-uyğun) ---------- */
+    /* ---------- CSV export ---------- */
 
     function exportComparisonCSV() {
       const rows = visibleGroups.flatMap((g) => g.lines.map((l) => ({ g, l })));
@@ -648,11 +659,8 @@
         return;
       }
 
-      // Mətn sahəsi: dırnaqda, quote-lar ikiləşdirilir
       const txt = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-      // Telefon: ="..." formasında, Excel elmi formata çevirmir
       const phone = (v) => `="${String(v ?? '').replace(/[^\d+]/g, '')}"`;
-      // Rəqəm: 2 onluq
       const num = (v) => Number(v || 0).toFixed(2);
 
       const headers = [
@@ -662,11 +670,9 @@
       ];
 
       const lines = [headers.join(',')];
-      let grandTotal = 0;
 
       for (const { g, l } of rows) {
         const lineTotal = Number(l.line_total || 0);
-        grandTotal += lineTotal;
         lines.push([
           txt(g.job_id),
           txt(g.supplier_name),
@@ -683,7 +689,9 @@
         ].join(','));
       }
 
-      lines.push(['', '', '', '', '', '', '', 'YEKUN', num(grandTotal), '', '', ''].join(','));
+      // Yekun: hər satıcının endirimli cəmi ayrıca
+      const grandTotal = visibleGroups.reduce((sum, g) => sum + Number(g.total || 0), 0);
+      lines.push(['', '', '', '', '', '', '', 'YEKUN (endirimli)', num(grandTotal), '', '', ''].join(','));
 
       const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
