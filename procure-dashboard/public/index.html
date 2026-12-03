@@ -41,17 +41,17 @@
             class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
           <button onclick="saveSessionTimeout()" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap">Saxla</button>
         </div>
-        <p class="text-[11px] text-slate-500">Hərəkətsizlikdən sonra sessiya bu müddətdə bitir. Minimum 1, maksimum 1440 dəqiqə.</p>
+        <p class="text-[11px] text-slate-500">Yalnız klik, yazma və ya scroll kimi real hərəkətdən sonra sayılır. Panel açıq olub hərəkət olmasa, bu müddətdən sonra çıxış olur.</p>
       </div>
 
       <div class="space-y-2">
-        <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider">Yeniləmə intervalı (saniyə)</label>
+        <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider">Yeniləmə intervalı</label>
         <select id="refreshInterval" onchange="setRefreshInterval(this.value)" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
           <option value="4000">4 saniyə</option>
           <option value="10000">10 saniyə</option>
           <option value="30000">30 saniyə</option>
         </select>
-        <p class="text-[11px] text-slate-500">Dashboard-un avtomatik yenilənmə tezliyi.</p>
+        <p class="text-[11px] text-slate-500">Dashboard-un avtomatik yenilənmə tezliyi. Bu sorğular sessiyanı uzatmır.</p>
       </div>
     </div>
 
@@ -82,7 +82,10 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <span id="lastSyncText" class="text-xs text-slate-500 px-2">Yenilənir...</span>
+          <div class="flex flex-col items-end px-2">
+            <span id="lastSyncText" class="text-xs text-slate-500">Yenilənir...</span>
+            <span id="sessionCountdown" class="text-xs font-semibold text-emerald-700">Sessiya: --:--</span>
+          </div>
           <button onclick="openSimulateModal()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-medium shadow-sm">+ Yeni Təklif Əlavə Et</button>
           <button onclick="document.getElementById('importFile').click()" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs sm:text-sm font-medium">Excel / CSV Yüklə</button>
           <button onclick="exportComparisonCSV()" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs sm:text-sm font-medium">CSV Export</button>
@@ -267,7 +270,11 @@
     let visibleGroups = [];
     let refreshTimer = null;
 
-    /* ---------- Sidebar ---------- */
+    let sessionMs = 20 * 60 * 1000;
+    let lastActivity = Date.now();
+    let lastPing = 0;
+
+    /* ---------- Sidebar & settings ---------- */
 
     function toggleSidebar(open) {
       document.getElementById('sidebar').classList.toggle('open', open);
@@ -276,13 +283,12 @@
 
     async function loadSettings() {
       try {
-        const res = await fetch('/api/settings', { cache: 'no-store' });
+        const res = await fetch('/api/settings', { cache: 'no-store', headers: { 'x-poll': '1' } });
         if (res.status === 401) { window.location.href = '/login'; return; }
         const data = await res.json();
+        sessionMs = data.session_minutes * 60 * 1000;
         document.getElementById('sessionMinutes').value = data.session_minutes;
-        const savedRefresh = localStorage.getItem('pa_refresh_ms') || '4000';
-        document.getElementById('refreshInterval').value = savedRefresh;
-        setRefreshInterval(savedRefresh, false);
+        lastActivity = Date.now();
       } catch (e) { /* sessiz */ }
     }
 
@@ -297,16 +303,62 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ session_minutes: minutes })
       });
-      if (res.ok) showToast(`Sessiya müddəti ${minutes} dəqiqə oldu.`, 'success');
-      else showToast('Saxlanmadı.', 'warning');
+      if (res.ok) {
+        sessionMs = minutes * 60 * 1000;
+        lastActivity = Date.now();
+        showToast(`Sessiya müddəti ${minutes} dəqiqə oldu.`, 'success');
+      } else {
+        showToast('Saxlanmadı.', 'warning');
+      }
     }
 
     function setRefreshInterval(ms, save = true) {
       ms = Number(ms);
       if (save) localStorage.setItem('pa_refresh_ms', String(ms));
+      document.getElementById('refreshInterval').value = String(ms);
       if (refreshTimer) clearInterval(refreshTimer);
       refreshTimer = setInterval(() => refreshData(false), ms);
     }
+
+    /* ---------- Activity ping (yalnız real hərəkət sessiyanı uzadır) ---------- */
+
+    function pingActivity() {
+      lastActivity = Date.now();
+      const now = Date.now();
+      if (now - lastPing < 15000) return;
+      lastPing = now;
+      fetch('/api/ping', { method: 'POST', cache: 'no-store' }).then((r) => {
+        if (r.status === 401) window.location.href = '/login';
+      }).catch(() => {});
+    }
+    ['click', 'keydown', 'input', 'scroll', 'mousemove', 'touchstart'].forEach((ev) =>
+      document.addEventListener(ev, pingActivity, { passive: true })
+    );
+
+    /* ---------- Countdown ---------- */
+
+    function formatCountdown(ms) {
+      const total = Math.max(0, Math.floor(ms / 1000));
+      const m = String(Math.floor(total / 60)).padStart(2, '0');
+      const s = String(total % 60).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function tickCountdown() {
+      const el = document.getElementById('sessionCountdown');
+      const remaining = sessionMs - (Date.now() - lastActivity);
+      if (remaining <= 0) {
+        el.textContent = 'Sessiya bitdi';
+        el.classList.remove('text-emerald-700');
+        el.classList.add('text-rose-700');
+        window.location.href = '/login';
+        return;
+      }
+      el.textContent = `Sessiya: ${formatCountdown(remaining)}`;
+      el.classList.toggle('text-rose-700', remaining < 30000);
+      el.classList.toggle('text-emerald-700', remaining >= 30000);
+    }
+    setInterval(tickCountdown, 1000);
 
     /* ---------- Helpers ---------- */
 
@@ -372,11 +424,14 @@
       return { jobs, quotes, logs: raw.logs || [] };
     }
 
+    /* ---------- Data ---------- */
+
     async function refreshData(showNotify = false) {
       try {
+        const pollHeaders = { 'x-poll': '1' };
         const [sRes, gRes] = await Promise.all([
-          fetch('/api/state', { cache: 'no-store' }),
-          fetch('/api/suppliers/summary', { cache: 'no-store' })
+          fetch('/api/state', { cache: 'no-store', headers: pollHeaders }),
+          fetch('/api/suppliers/summary', { cache: 'no-store', headers: pollHeaders })
         ]);
         if (sRes.status === 401 || gRes.status === 401) {
           window.location.href = '/login';
@@ -544,258 +599,3 @@
             phone,
             price,
             terms,
-            delivery
-          });
-        }
-
-        if (!quotes.length) {
-          showToast('Keçərli sətir tapılmadı.', 'warning');
-          return;
-        }
-
-        const res = await fetch('/api/quotes', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ quotes })
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          await refreshData(false);
-          showToast(`${data.count} sətir yükləndi (təkrarlar atıldı).`, 'success');
-        } else {
-          showToast('Yükləmə xətası.', 'warning');
-        }
-      } catch (err) {
-        showToast('Fayl oxunmadı: ' + err.message, 'warning');
-      } finally {
-        e.target.value = '';
-      }
-    }
-
-    /* ---------- Render ---------- */
-
-    function getFilteredGroups() {
-      const jobFilter = document.getElementById('filterJob').value;
-      const catFilter = document.getElementById('filterCategory').value;
-      const search = document.getElementById('searchInput').value.trim().toLowerCase();
-
-      return groups.filter((g) => {
-        if (jobFilter !== 'ALL' && g.job_id !== jobFilter) return false;
-        if (catFilter !== 'ALL' && normalizeCategory(g.category) !== catFilter) return false;
-        if (search) {
-          const hay = [
-            g.supplier_name, g.phone, g.payment, g.delivery,
-            ...g.lines.map((l) => l.material)
-          ].join(' ').toLowerCase();
-          if (!hay.includes(search)) return false;
-        }
-        return true;
-      });
-    }
-
-    function renderAll() {
-      const activeCount = state.jobs.filter((j) => j.status === 'active').length;
-      document.getElementById('kpiActiveJobs').textContent = activeCount;
-      document.getElementById('kpiTotalJobs').textContent = `/ ${state.jobs.length} cəmi siyahı`;
-      document.getElementById('kpiTotalQuotes').textContent = `${state.quotes.length} təklif sətri`;
-
-      const jobsGrid = document.getElementById('jobsGrid');
-      if (!state.jobs.length) {
-        jobsGrid.innerHTML = '<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-6 text-sm text-slate-500">Hələ Excel siyahısı yoxdur.</div>';
-      } else {
-        jobsGrid.innerHTML = state.jobs.map((job) => {
-          const stopped = job.status === 'stopped';
-          return `
-            <div class="bg-white rounded-2xl border ${stopped ? 'border-rose-200' : 'border-slate-200'} p-5 shadow-sm flex flex-col justify-between gap-4">
-              <div class="space-y-2">
-                <div class="flex items-start justify-between gap-2">
-                  <div>
-                    <span class="text-[11px] font-semibold text-slate-400">${esc(job.id)}</span>
-                    <h3 class="text-sm font-bold break-all">${esc(job.fileName)}</h3>
-                  </div>
-                  <span class="px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 ${stopped ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}">
-                    ${stopped ? 'Dayandırılıb' : 'Aktiv'}
-                  </span>
-                </div>
-                <div class="flex flex-wrap gap-2 text-xs text-slate-600">
-                  <span class="px-2 py-0.5 rounded-md bg-slate-100 font-medium">${esc(job.category)}</span>
-                  <span class="px-2 py-0.5 rounded-md bg-slate-100">${esc(job.region)}</span>
-                </div>
-              </div>
-              <div class="grid grid-cols-2 gap-2">
-                <button onclick="toggleJobStatus('${esc(job.id)}')" class="w-full py-2 px-3 rounded-xl text-xs font-semibold ${stopped ? 'bg-emerald-600 hover:bg-emerald-700 text-white' : 'bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200'}">
-                  ${stopped ? 'Davam Etdir' : 'Dayandır'}
-                </button>
-                <button onclick="deleteJob('${esc(job.id)}')" class="w-full py-2 px-3 rounded-xl text-xs font-semibold bg-white hover:bg-rose-50 text-rose-700 border border-rose-200">
-                  Bazadan Sil
-                </button>
-              </div>
-            </div>`;
-        }).join('');
-      }
-
-      let list = getFilteredGroups();
-      const sortMode = document.getElementById('sortMode').value;
-      if (sortMode === 'cheapest') list.sort((a, b) => a.total - b.total);
-      if (sortMode === 'supplier') list.sort((a, b) => a.supplier_name.localeCompare(b.supplier_name));
-      if (sortMode === 'date') list.sort((a, b) => String(b.date).localeCompare(String(a.date)));
-      visibleGroups = list;
-
-      const positive = list.filter((g) => g.total > 0);
-      const minTotal = positive.length ? Math.min(...positive.map((g) => g.total)) : 0;
-      const maxTotal = positive.length ? Math.max(...positive.map((g) => g.total)) : 0;
-      document.getElementById('kpiBestTotal').textContent = `${minTotal.toFixed(2)} ₼`;
-      document.getElementById('kpiSavings').textContent = `${Math.max(0, maxTotal - minTotal).toFixed(2)} ₼`;
-      document.getElementById('kpiSuppliers').textContent = list.length;
-
-      const tbody = document.getElementById('summaryBody');
-      if (!list.length) {
-        tbody.innerHTML = '<tr><td colspan="10" class="py-8 px-4 text-center text-slate-500">Filtrə uyğun satıcı təklifi tapılmadı.</td></tr>';
-      } else {
-        tbody.innerHTML = list.map((g, i) => {
-          const enc = encodeURIComponent(g.key);
-          const isOpen = expandedKeys.has(g.key);
-          const isCheapest = g.total > 0 && g.total === minTotal;
-          return `
-            <tr class="${isCheapest ? 'bg-emerald-50/60' : 'hover:bg-slate-50/80'}">
-              <td class="py-3.5 px-4 text-slate-500">${i + 1}</td>
-              <td class="py-3.5 px-4">
-                <div class="font-semibold flex items-center gap-1.5">
-                  ${esc(g.supplier_name)}
-                  ${isCheapest ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">ƏN UCUZ</span>' : ''}
-                </div>
-                <div class="text-xs text-slate-500">${esc(g.phone)}</div>
-              </td>
-              <td class="py-3.5 px-4 text-slate-600 text-xs">${esc(g.job_id)}<br>${esc(g.category)}</td>
-              <td class="py-3.5 px-4">${g.items_count} mal</td>
-              <td class="py-3.5 px-4">${g.min_unit_price.toFixed(2)} ₼</td>
-              <td class="py-3.5 px-4 font-bold">
-                ${g.discount_percent ? `<span class="line-through text-slate-400 text-xs font-normal">${Number(g.subtotal).toFixed(2)} ₼</span><br>` : ''}
-                ${g.total.toFixed(2)} ₼
-                ${g.discount_percent ? `<span class="text-emerald-600 text-[10px] font-semibold">-${g.discount_percent}%</span>` : ''}
-              </td>
-              <td class="py-3.5 px-4">${esc(g.payment)}</td>
-              <td class="py-3.5 px-4">${esc(g.delivery)}</td>
-              <td class="py-3.5 px-4 text-slate-500">${esc(g.date)}</td>
-              <td class="py-3.5 px-4 text-right">
-                <button onclick="toggleExpand(decodeURIComponent('${enc}'))" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-slate-100 border border-slate-300">
-                  ${isOpen ? 'Bağla' : 'Detal'}
-                </button>
-              </td>
-            </tr>
-            ${isOpen ? renderDetailRow(g) : ''}`;
-        }).join('');
-      }
-
-      const feed = document.getElementById('activityFeed');
-      if (!state.logs.length) {
-        feed.innerHTML = '<div class="text-sm text-slate-500 py-4">Hələ proses jurnalı qeydi yoxdur.</div>';
-      } else {
-        feed.innerHTML = state.logs.map((l) => {
-          const badge = l.type === 'stop' ? 'bg-rose-100 text-rose-800'
-            : l.type === 'quote' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700';
-          return `
-            <div class="flex items-start gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs sm:text-sm">
-              <span class="px-2 py-0.5 rounded-md font-mono text-[11px] font-semibold shrink-0 ${badge}">${esc(l.time)}</span>
-              <p class="text-slate-700 leading-relaxed">${esc(l.message || l.text)}</p>
-            </div>`;
-        }).join('');
-      }
-    }
-
-    function renderDetailRow(g) {
-      const lines = g.lines.map((l) => `
-        <tr class="${l.selected ? 'bg-emerald-50' : ''}">
-          <td class="py-2 px-3 text-slate-500">${esc(l.item_no)}</td>
-          <td class="py-2 px-3 font-medium">${esc(l.material)}</td>
-          <td class="py-2 px-3 whitespace-nowrap">${esc(l.qty)} ${esc(l.unit)}</td>
-          <td class="py-2 px-3 whitespace-nowrap">${Number(l.unit_price).toFixed(2)} ₼</td>
-          <td class="py-2 px-3 font-semibold whitespace-nowrap">${Number(l.line_total).toFixed(2)} ₼</td>
-          <td class="py-2 px-3 text-right">
-            <button onclick="toggleSelectWinner('${esc(l.id)}')" class="px-3 py-1 rounded-lg text-xs font-semibold ${l.selected ? 'bg-emerald-600 text-white' : 'bg-white border border-slate-300 hover:bg-slate-100'}">
-              ${l.selected ? 'Seçildi ✓' : 'Seç'}
-            </button>
-          </td>
-        </tr>`).join('');
-
-      return `
-        <tr class="bg-slate-50/70">
-          <td colspan="10" class="px-4 py-3">
-            <table class="w-full text-xs sm:text-sm">
-              <thead>
-                <tr class="text-[11px] uppercase text-slate-500">
-                  <th class="py-2 px-3 text-left">№</th>
-                  <th class="py-2 px-3 text-left">Malın adı</th>
-                  <th class="py-2 px-3 text-left">Miqdar</th>
-                  <th class="py-2 px-3 text-left">Vahid qiymət</th>
-                  <th class="py-2 px-3 text-left">Cəmi</th>
-                  <th class="py-2 px-3 text-right">Seçim</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-200">${lines}</tbody>
-            </table>
-          </td>
-        </tr>`;
-    }
-
-    /* ---------- CSV export ---------- */
-
-    function exportComparisonCSV() {
-      const rows = visibleGroups.flatMap((g) => g.lines.map((l) => ({ g, l })));
-
-      if (!rows.length) {
-        showToast('Yükləmək üçün təklif tapılmadı.', 'info');
-        return;
-      }
-
-      const txt = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-      const phone = (v) => `="${String(v ?? '').replace(/[^\d+]/g, '')}"`;
-      const num = (v) => Number(v || 0).toFixed(2);
-
-      const headers = [
-        'Job ID', 'Satıcı', 'Telefon', 'Sıra №', 'Malın adı',
-        'Miqdar', 'Ölçü vahidi', 'Vahid qiymət (AZN)', 'Cəmi (AZN)',
-        'Ödəniş', 'Çatdırılma', 'Seçilib'
-      ];
-
-      const lines = [headers.join(',')];
-
-      for (const { g, l } of rows) {
-        const lineTotal = Number(l.line_total || 0);
-        lines.push([
-          txt(g.job_id),
-          txt(g.supplier_name),
-          phone(g.phone),
-          l.item_no ?? '',
-          txt(l.material),
-          Number(l.qty || 0),
-          txt(l.unit),
-          num(l.unit_price),
-          num(lineTotal),
-          txt(g.payment),
-          txt(g.delivery),
-          l.selected ? 'Bəli' : 'Xeyr'
-        ].join(','));
-      }
-
-      const grandTotal = visibleGroups.reduce((sum, g) => sum + Number(g.total || 0), 0);
-      lines.push(['', '', '', '', '', '', '', 'YEKUN (endirimli)', num(grandTotal), '', '', ''].join(','));
-
-      const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `procure_muqayise_${new Date().toISOString().slice(0, 10)}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    }
-
-    loadSettings();
-    setRefreshInterval(localStorage.getItem('pa_refresh_ms') || 4000);
-    refreshData(false);
-  </script>
-</body>
-</html>
