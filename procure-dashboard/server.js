@@ -37,9 +37,10 @@ function parseCookies(header = '') {
 function createSession(res) {
   const token = crypto.randomBytes(32).toString('hex');
   sessions.set(token, { expiresAt: Date.now() + SESSION_TTL_MS });
+  // Max-Age yoxdur: cookie brauzer sessiyasında qalır, bitmə vaxtına server qərar verir
   res.setHeader(
     'Set-Cookie',
-    `${COOKIE_NAME}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL_MS / 1000}`
+    `${COOKIE_NAME}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/`
   );
 }
 
@@ -55,9 +56,10 @@ function getValidSession(req) {
   return token;
 }
 
-function touchSession(req) {
+// extend = true olduqda sessiya yenidən SESSION_TTL_MS qədər uzanır
+function touchSession(req, extend = true) {
   const token = getValidSession(req);
-  if (token) sessions.get(token).expiresAt = Date.now() + SESSION_TTL_MS;
+  if (token && extend) sessions.get(token).expiresAt = Date.now() + SESSION_TTL_MS;
   return token;
 }
 
@@ -129,7 +131,7 @@ const LOGIN_PAGE = `<!DOCTYPE html>
       </button>
     </form>
 
-    <p class="text-center text-[11px] text-slate-500">Təhlükəsiz giriş · sessiya müddəti parametrlərdən dəyişir</p>
+    <p class="text-center text-[11px] text-slate-500">Təhlükəsiz giriş · hərəkətsizlikdə sessiya bitir</p>
   </div>
 </body>
 </html>`;
@@ -165,7 +167,11 @@ app.post('/logout', (req, res) => {
 function requireAuth(req, res, next) {
   if (!DASH_PASS) return next();
   if (API_KEY && req.headers['x-api-key'] && safeEqual(req.headers['x-api-key'], API_KEY)) return next();
-  if (touchSession(req)) return next();
+
+  // Avtomatik yenilənmə sorğuları (x-poll: 1) sessiyanı uzatmır
+  const isPoll = req.headers['x-poll'] === '1';
+  if (touchSession(req, !isPoll)) return next();
+
   if (req.path.startsWith('/api/')) {
     return res.status(401).json({ ok: false, error: 'Sessiya bitib, yenidən daxil ol' });
   }
@@ -177,7 +183,12 @@ app.use(requireAuth);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-/* ---------------- Settings (sessiya müddəti) ---------------- */
+/* ---------------- Ping & Settings ---------------- */
+
+// İstifadəçi hərəkəti zamanı çağırılır (x-poll header-i olmadan), sessiyanı uzadır
+app.post('/api/ping', (req, res) => {
+  res.json({ ok: true });
+});
 
 app.get('/api/settings', (req, res) => {
   res.json({ session_minutes: SESSION_TTL_MS / 60000 });
