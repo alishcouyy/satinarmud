@@ -72,13 +72,13 @@ const LOGIN_PAGE = `<!DOCTYPE html>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script>
     tailwind.config = {
       theme: {
         extend: {
-          fontFamily: { sans: ['Sora', 'sans-serif'] },
-          colors: { brand: { DEFAULT: '#16A36A', dark: '#0E8A59', soft: '#2BD08E' }, navy: '#101828', snow: '#F5F5FA' }
+          fontFamily: { sans: ['Manrope', 'sans-serif'] },
+          colors: { brand: { DEFAULT: '#16A36A', dark: '#0E8A59', soft: '#E7F7EF' } }
         }
       }
     };
@@ -86,33 +86,20 @@ const LOGIN_PAGE = `<!DOCTYPE html>
   <style>
     body {
       background:
-        radial-gradient(circle at 20% 15%, rgba(22,163,106,0.25) 0%, transparent 40%),
-        radial-gradient(circle at 85% 90%, rgba(22,163,106,0.15) 0%, transparent 40%),
-        #0A0F1C;
+        radial-gradient(circle at 15% 10%, rgba(22,163,106,0.14) 0%, transparent 45%),
+        radial-gradient(circle at 90% 95%, rgba(22,163,106,0.10) 0%, transparent 40%),
+        #F6F8F7;
       min-height: 100vh;
     }
-    .glass {
-      background: rgba(255,255,255,0.05);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border: 1px solid rgba(255,255,255,0.1);
-      box-shadow: 0 12px 48px rgba(0,0,0,0.45);
+    .card { background: #fff; border: 1px solid #E4E9E6; box-shadow: 0 16px 40px rgba(16,24,40,.08); }
+    .input {
+      background: #fff; border: 1px solid #D0D5DD; color: #101828;
     }
-    .glass-input {
-      background: rgba(255,255,255,0.05);
-      border: 1px solid rgba(255,255,255,0.14);
-      color: #F5F5FA;
-    }
-    .glass-input::placeholder { color: rgba(245,245,250,0.35); }
-    .glass-input:focus {
-      outline: none;
-      border-color: #16A36A;
-      box-shadow: 0 0 0 3px rgba(22,163,106,0.2);
-    }
+    .input:focus { outline: none; border-color: #16A36A; box-shadow: 0 0 0 3px rgba(22,163,106,.15); }
   </style>
 </head>
-<body class="font-sans antialiased text-snow flex items-center justify-center p-4">
-  <div class="glass rounded-3xl p-8 w-full max-w-sm space-y-6">
+<body class="font-sans antialiased text-slate-900 flex items-center justify-center p-4">
+  <div class="card rounded-3xl p-8 w-full max-w-sm space-y-6">
     <div class="text-center space-y-3">
       <svg width="64" height="64" viewBox="0 0 64 64" class="mx-auto" aria-hidden="true">
         <defs>
@@ -122,35 +109,35 @@ const LOGIN_PAGE = `<!DOCTYPE html>
           </linearGradient>
         </defs>
         <polygon points="32,3 58,17.5 58,46.5 32,61 6,46.5 6,17.5" fill="url(#gHex)"/>
-        <path d="M42 22 C42 18 22 16 22 26 C22 32 42 30 42 40 C42 50 22 48 22 42" fill="none" stroke="#F5F5FA" stroke-width="5.5" stroke-linecap="round"/>
+        <path d="M42 22 C42 18 22 16 22 26 C22 32 42 30 42 40 C42 50 22 48 22 42" fill="none" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round"/>
       </svg>
       <div>
-        <h1 class="text-xl font-bold tracking-tight">SATINAR<span class="text-brand-soft">MUD</span></h1>
-        <p class="text-xs text-white/50 mt-1">Satınalma və təklif müqayisə paneli</p>
+        <h1 class="text-xl font-extrabold tracking-tight">SATINAR<span class="text-brand">MUD</span></h1>
+        <p class="text-xs text-slate-500 mt-1">Satınalma və təklif müqayisə paneli</p>
       </div>
     </div>
 
     <form method="POST" action="/login" class="space-y-4">
       <div>
-        <label class="block text-xs font-medium text-white/70 mb-1.5">İstifadəçi adı</label>
+        <label class="block text-xs font-semibold text-slate-600 mb-1.5">İstifadəçi adı</label>
         <input name="username" required autocomplete="username" placeholder="istifadəçi adı"
-          class="glass-input w-full rounded-xl px-4 py-2.5 text-sm transition" />
+          class="input w-full rounded-xl px-4 py-2.5 text-sm transition" />
       </div>
       <div>
-        <label class="block text-xs font-medium text-white/70 mb-1.5">Parol</label>
+        <label class="block text-xs font-semibold text-slate-600 mb-1.5">Parol</label>
         <input name="password" type="password" required autocomplete="current-password" placeholder="••••••••"
-          class="glass-input w-full rounded-xl px-4 py-2.5 text-sm transition" />
+          class="input w-full rounded-xl px-4 py-2.5 text-sm transition" />
       </div>
 
       ERROR_PLACEHOLDER
 
       <button type="submit"
-        class="w-full py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-sm font-semibold shadow-lg shadow-brand/30 transition">
+        class="w-full py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white text-sm font-bold shadow-md shadow-brand/25 transition">
         Daxil ol
       </button>
     </form>
 
-    <p class="text-center text-[11px] text-white/40">Təhlükəsiz giriş</p>
+    <p class="text-center text-[11px] text-slate-400">Təhlükəsiz giriş</p>
   </div>
 </body>
 </html>`;
