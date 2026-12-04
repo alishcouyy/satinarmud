@@ -172,9 +172,12 @@ app.post('/logout', (req, res) => {
 
 function requireAuth(req, res, next) {
   if (!DASH_PASS) return next();
-  if (API_KEY && req.headers['x-api-key'] && safeEqual(req.headers['x-api-key'], API_KEY)) return next();
 
-  // Avtomatik yenilənmə sorğuları (x-poll: 1) sessiyanı uzatmır
+  // n8n və digər servis sorğuları: x-api-key ilə
+  const key = req.headers['x-api-key'];
+  if (API_KEY && key && safeEqual(key, API_KEY)) return next();
+
+  // Brauzer sessiyası
   const isPoll = req.headers['x-poll'] === '1';
   if (touchSession(req, !isPoll)) return next();
 
