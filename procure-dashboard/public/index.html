@@ -395,13 +395,13 @@
       }, 3500);
     }
 
-    function normalizeCategory(cat) {
-      const s = String(cat || '').toLowerCase();
-      if (s.includes('elektr') || s.includes('kabel')) return 'Elektrik';
-      if (s.includes('santex') || s.includes('boru') || s.includes('plumb')) return 'Santexnika';
-      if (s.includes('tikint') || s.includes('const')) return 'Tikinti';
-      return cat || 'Tikinti';
-    }
+   function normalizeCategory(cat) {
+  const s = String(cat || '').toLowerCase();
+  if (s.includes('elektr') || s.includes('electr') || s.includes('kabel')) return 'Elektrik';
+  if (s.includes('santex') || s.includes('boru') || s.includes('plumb')) return 'Santexnika';
+  if (s.includes('tikint') || s.includes('const') || s.includes('building')) return 'Tikinti';
+  return cat || 'Tikinti';
+}
 
     function parseNum(v) {
       if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
