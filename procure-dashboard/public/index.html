@@ -376,7 +376,7 @@
   </div>
 
   <script>
-    let state = { jobs: [], quotes: [], logs: [] };
+    let state = { jobs: [], quotes: [], logs: [], jobStats: {} };
     let groups = [];
     let expandedKeys = new Set();
     let visibleGroups = [];
@@ -462,13 +462,13 @@
       }, 3500);
     }
 
-   function normalizeCategory(cat) {
-  const s = String(cat || '').toLowerCase();
-  if (s.includes('elektr') || s.includes('electr') || s.includes('kabel')) return 'Elektrik';
-  if (s.includes('santex') || s.includes('boru') || s.includes('plumb')) return 'Santexnika';
-  if (s.includes('tikint') || s.includes('const') || s.includes('building')) return 'Tikinti';
-  return cat || 'Tikinti';
-}
+    function normalizeCategory(cat) {
+      const s = String(cat || '').toLowerCase();
+      if (s.includes('elektr') || s.includes('electr') || s.includes('kabel')) return 'Elektrik';
+      if (s.includes('santex') || s.includes('boru') || s.includes('plumb')) return 'Santexnika';
+      if (s.includes('tikint') || s.includes('const') || s.includes('building')) return 'Tikinti';
+      return cat || 'Tikinti';
+    }
 
     function parseNum(v) {
       if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
@@ -477,15 +477,30 @@
     }
 
     function normalizeState(raw) {
-      const jobs = (raw.jobs || []).map((j) => ({
-        id: j.job_id || j.id,
-        fileName: j.file_name || j.fileName || 'materials.xlsx',
-        category: normalizeCategory(j.category),
-        region: j.region || 'Bakı',
-        status: j.status === 'stopped' ? 'stopped' : 'active',
-        stats: j.stats || { found: 0, sent: 0, replied: 0, waiting: 0, failed: 0, progress: 0 }
-      }));
-      return { jobs, quotes: raw.quotes || [], logs: raw.logs || [] };
+      const jobStatsMap = raw.jobStats && typeof raw.jobStats === 'object' ? raw.jobStats : {};
+      const jobs = (raw.jobs || []).map((j) => {
+        const id = j.job_id || j.id;
+        const js = jobStatsMap[id] || {};
+        const found = Number(j.stats?.found ?? js.suppliers_found ?? 0);
+        const sent = Number(j.stats?.sent ?? js.messages_sent ?? 0);
+        const replied = Number(j.stats?.replied ?? js.replies_received ?? 0);
+        const waiting = Number(j.stats?.waiting ?? js.awaiting_reply ?? 0);
+        const failed = Number(j.stats?.failed ?? js.send_errors ?? 0);
+        const denom = Math.max(found, sent, 1);
+        const progress = j.stats?.progress !== undefined
+          ? Number(j.stats.progress || 0)
+          : Math.min(100, Math.round(((replied + failed) / denom) * 100));
+
+        return {
+          id,
+          fileName: j.file_name || j.fileName || 'materials.xlsx',
+          category: normalizeCategory(j.category),
+          region: j.region || 'Bakı',
+          status: j.status === 'stopped' ? 'stopped' : 'active',
+          stats: { found, sent, replied, waiting, failed, progress }
+        };
+      });
+      return { jobs, quotes: raw.quotes || [], logs: raw.logs || [], jobStats: jobStatsMap };
     }
 
     /* ---------- Data ---------- */
@@ -502,8 +517,9 @@
           return;
         }
         if (!sRes.ok || !gRes.ok) throw new Error('API xətası');
-        state = normalizeState(await sRes.json());
-        groups = (await gRes.json()).suppliers || [];
+        const [sJson, gJson] = await Promise.all([sRes.json(), gRes.json()]);
+        state = normalizeState(sJson);
+        groups = gJson.suppliers || [];
         syncJobFilterOptions();
         renderAll();
         if (activeDetailJobId) refreshJobDetail();
@@ -522,7 +538,6 @@
         state.jobs.map((j) => `<option value="${esc(j.id)}">${esc(j.id)} — ${esc(j.fileName)}</option>`).join('');
       if ([...select.options].some((o) => o.value === prev)) select.value = prev;
 
-      // CSV export üçün ayrıca seçim: cədvəldəki filtrlərdən asılı deyil.
       const exportSelect = document.getElementById('exportJobSelect');
       if (exportSelect) {
         const exportPrev = exportSelect.value;
@@ -618,13 +633,24 @@
       toggle.textContent = stopped ? 'Davam etdir' : 'Dayandır';
       toggle.className = `btn ${stopped ? 'btn-primary' : 'btn-danger'}`;
 
+      const foundVal = stats.found ?? stats.suppliers_found ?? 0;
+      const sentVal = stats.sent ?? stats.messages_sent ?? 0;
+      const repliedVal = stats.replied ?? stats.replies_received ?? 0;
+      const waitingVal = stats.waiting ?? stats.awaiting_reply ?? 0;
+      const failedVal = stats.failed ?? stats.send_errors ?? 0;
+
       for (const [id, value] of Object.entries({
-        detailFound: stats.found || 0, detailSent: stats.sent || 0,
-        detailReplied: stats.replied || 0, detailWaiting: stats.waiting || 0,
-        detailFailed: stats.failed || 0
+        detailFound: foundVal,
+        detailSent: sentVal,
+        detailReplied: repliedVal,
+        detailWaiting: waitingVal,
+        detailFailed: failedVal
       })) document.getElementById(id).textContent = value;
 
-      const progress = Number(stats.progress || 0);
+      const denom = Math.max(Number(foundVal || 0), Number(sentVal || 0), 1);
+      const progress = stats.progress !== undefined
+        ? Number(stats.progress || 0)
+        : Math.min(100, Math.round(((Number(repliedVal || 0) + Number(failedVal || 0)) / denom) * 100));
       document.getElementById('detailProgressText').textContent = `${progress}%`;
       document.getElementById('detailProgressBar').style.width = `${progress}%`;
       document.getElementById('detailSupplierCount').textContent = `${suppliers.length} satıcı`;
@@ -632,15 +658,21 @@
         `Son yenilənmə: ${new Date().toLocaleTimeString('az-AZ', { timeZone: 'Asia/Baku' })}`;
 
       const statusText = {
-        found: 'Tapılıb', sent: 'Mesaj göndərilib', replied: 'Cavab verib',
-        failed: 'Göndərilmədi', skipped: 'Buraxılıb'
+        found: 'Tapılıb',
+        sent: 'Mesaj göndərilib',
+        waiting_reply: 'Cavab gözlənilir',
+        replied: 'Cavab verib',
+        failed: 'Göndərilmədi',
+        error: 'Xəta',
+        skipped: 'Buraxılıb'
       };
       const body = document.getElementById('detailSupplierBody');
       body.innerHTML = suppliers.length ? suppliers.map((s) => {
-        const stamp = s.replied_at || s.sent_at || s.discovered_at;
-        const note = s.last_message || s.error || '—';
-        const cls = s.status === 'replied' ? 'badge-active'
-          : s.status === 'failed' ? 'badge-stopped' : 'badge-neutral';
+        const stamp = s.replied_at || s.sent_at || s.updated_at || s.discovered_at || s.first_seen_at;
+        const note = s.last_message || s.last_note || s.error || s.last_error || '—';
+        const isReplied = s.status === 'replied' || Number(s.replies_received || 0) > 0;
+        const isFailed = s.status === 'failed' || s.status === 'error' || Number(s.errors_count || 0) > 0;
+        const cls = isReplied ? 'badge-active' : isFailed ? 'badge-stopped' : 'badge-neutral';
         return `<tr>
           <td class="px-4 py-3 font-semibold">${esc(s.supplier_name || 'Satıcı')}</td>
           <td class="px-4 py-3 whitespace-nowrap">${esc(s.phone)}</td>
@@ -895,7 +927,6 @@
         tbody.innerHTML = '<tr><td colspan="10" class="py-8 px-4 text-center muted">Filtrə uyğun satıcı təklifi tapılmadı.</td></tr>';
       } else {
         tbody.innerHTML = list.map((g, i) => {
-          const enc = encodeURIComponent(g.key);
           const isOpen = expandedKeys.has(g.key);
           const isCheapest = g.total > 0 && g.total === minTotal;
           return `
@@ -920,7 +951,7 @@
               <td class="py-3.5 px-4">${esc(g.delivery)}</td>
               <td class="py-3.5 px-4 muted">${esc(g.date)}</td>
               <td class="py-3.5 px-4 text-right">
-                <button onclick="toggleExpand(decodeURIComponent('${enc}'))" class="btn btn-outline">
+                <button type="button" data-expand-key="${esc(g.key)}" class="btn btn-outline js-expand-btn">
                   ${isOpen ? 'Bağla' : 'Detal'}
                 </button>
               </td>
@@ -983,7 +1014,6 @@
     /* ---------- CSV export ---------- */
 
     function exportComparisonCSV() {
-      // Export seçimi cədvəlin Job/Kateqoriya/Axtarış filtrlərindən müstəqildir.
       const selectedJob = document.getElementById('exportJobSelect')?.value || 'ALL';
       const exportGroups = selectedJob === 'ALL'
         ? groups
@@ -1034,7 +1064,7 @@
       a.href = url;
       const selectedJobInfo = state.jobs.find((j) => String(j.id) === String(selectedJob));
       const safeFileName = String(selectedJobInfo?.fileName || selectedJob)
-        .replace(/\\.[^.]+$/, '')
+        .replace(/\.[^.]+$/, '')
         .replace(/[^a-zA-Z0-9_-]+/g, '_')
         .replace(/^_+|_+$/g, '') || 'siyahi';
       a.download = selectedJob === 'ALL'
@@ -1047,6 +1077,13 @@
     }
 
     /* ---------- Start ---------- */
+
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('.js-expand-btn');
+      if (!btn) return;
+      const key = btn.getAttribute('data-expand-key');
+      if (key !== null) toggleExpand(key);
+    });
 
     loadSettings();
     setRefreshInterval(localStorage.getItem('pa_refresh_ms') || 4000, false);
