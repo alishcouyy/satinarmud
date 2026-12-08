@@ -245,6 +245,68 @@
     </section>
   </main>
 
+  <!-- Per-job detail modal -->
+  <div id="jobDetailModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/50 p-3 sm:p-6">
+    <div class="bg-white rounded-2xl max-w-6xl w-full max-h-[92vh] overflow-y-auto shadow-2xl">
+      <div class="sticky top-0 z-10 bg-white border-b line p-5 flex items-start justify-between gap-3">
+        <div>
+          <p id="detailJobId" class="text-xs muted font-semibold"></p>
+          <h2 id="detailJobTitle" class="text-lg font-extrabold mt-1">Excel işi</h2>
+          <p id="detailJobMeta" class="text-xs muted mt-1"></p>
+        </div>
+        <button onclick="closeJobDetail()" class="btn btn-outline">Bağla ✕</button>
+      </div>
+      <div class="p-5 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <span id="detailJobStatus" class="badge badge-active">Aktiv</span>
+            <span id="detailUpdated" class="text-xs muted"></span>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="detailToggleBtn" class="btn btn-danger" onclick="toggleDetailJobStatus()">Dayandır</button>
+            <button class="btn btn-outline" onclick="refreshJobDetail()">Yenilə</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+          <div class="card p-4"><div class="text-xs muted">Tapılan satıcı</div><div id="detailFound" class="text-2xl font-extrabold mt-2">0</div></div>
+          <div class="card p-4"><div class="text-xs muted">Mesaj göndərilib</div><div id="detailSent" class="text-2xl font-extrabold mt-2">0</div></div>
+          <div class="card p-4"><div class="text-xs muted">Cavab gəlib</div><div id="detailReplied" class="text-2xl font-extrabold mt-2 text-brand">0</div></div>
+          <div class="card p-4"><div class="text-xs muted">Cavab gözlənilir</div><div id="detailWaiting" class="text-2xl font-extrabold mt-2">0</div></div>
+          <div class="card p-4"><div class="text-xs muted">Göndərilmədi</div><div id="detailFailed" class="text-2xl font-extrabold mt-2">0</div></div>
+        </div>
+        <div class="card p-4 space-y-2">
+          <div class="flex items-center justify-between text-xs font-semibold">
+            <span>Emal göstəricisi</span><span id="detailProgressText">0%</span>
+          </div>
+          <div class="h-2.5 rounded-full bg-slate-100 overflow-hidden">
+            <div id="detailProgressBar" class="h-full rounded-full bg-brand" style="width:0%"></div>
+          </div>
+          <p class="text-[11px] muted">Göstərici cavab verən, göndərilməsi uğursuz olan və ya buraxılan satıcıların tapılan satıcılara nisbətidir.</p>
+        </div>
+        <div class="card overflow-hidden">
+          <div class="p-4 border-b line flex items-center justify-between gap-2">
+            <h3 class="font-bold text-sm">Satıcıların vəziyyəti</h3>
+            <span id="detailSupplierCount" class="text-xs muted">0 satıcı</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs sm:text-sm">
+              <thead class="bg-slate-50"><tr>
+                <th class="th px-4 py-3">Satıcı</th><th class="th px-4 py-3">Telefon</th>
+                <th class="th px-4 py-3">Status</th><th class="th px-4 py-3">Son mesaj / xəta</th>
+                <th class="th px-4 py-3">Yenilənmə</th>
+              </tr></thead>
+              <tbody id="detailSupplierBody" class="divide-y line"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card overflow-hidden">
+          <div class="p-4 border-b line"><h3 class="font-bold text-sm">Son hadisələr</h3></div>
+          <div id="detailEvents" class="p-4 space-y-2 max-h-52 overflow-y-auto text-xs"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal -->
   <div id="simulateModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/40 p-4">
     <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
@@ -320,6 +382,8 @@
     let visibleGroups = [];
     let refreshTimer = null;
     let lastPing = 0;
+    let activeDetailJobId = null;
+    let activeJobDetail = null;
 
     /* ---------- Sidebar & settings ---------- */
 
@@ -418,7 +482,8 @@
         fileName: j.file_name || j.fileName || 'materials.xlsx',
         category: normalizeCategory(j.category),
         region: j.region || 'Bakı',
-        status: j.status === 'stopped' ? 'stopped' : 'active'
+        status: j.status === 'stopped' ? 'stopped' : 'active',
+        stats: j.stats || { found: 0, sent: 0, replied: 0, waiting: 0, failed: 0, progress: 0 }
       }));
       return { jobs, quotes: raw.quotes || [], logs: raw.logs || [] };
     }
@@ -441,6 +506,7 @@
         groups = (await gRes.json()).suppliers || [];
         syncJobFilterOptions();
         renderAll();
+        if (activeDetailJobId) refreshJobDetail();
         const now = new Date().toLocaleTimeString('az-AZ', { timeZone: 'Asia/Baku', hour: '2-digit', minute: '2-digit', second: '2-digit' });
         document.getElementById('lastSyncText').textContent = 'Son yeniləmə: ' + now;
         if (showNotify) showToast('Məlumatlar yeniləndi.', 'success');
@@ -502,6 +568,107 @@
       if (expandedKeys.has(key)) expandedKeys.delete(key);
       else expandedKeys.add(key);
       renderAll();
+    }
+
+    async function openJobDetail(jobId) {
+      activeDetailJobId = jobId;
+      const modal = document.getElementById('jobDetailModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      document.getElementById('detailJobTitle').textContent = 'Yüklənir...';
+      await refreshJobDetail();
+    }
+
+    function closeJobDetail() {
+      const modal = document.getElementById('jobDetailModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      activeDetailJobId = null;
+      activeJobDetail = null;
+    }
+
+    async function refreshJobDetail() {
+      if (!activeDetailJobId) return;
+      try {
+        const res = await fetch(`/api/jobs/${encodeURIComponent(activeDetailJobId)}/detail`, {
+          cache: 'no-store', headers: { 'x-poll': '1' }
+        });
+        if (res.status === 401) { window.location.href = '/login'; return; }
+        if (!res.ok) throw new Error('İş detalları yüklənmədi');
+        activeJobDetail = await res.json();
+        renderJobDetail(activeJobDetail);
+      } catch (err) {
+        document.getElementById('detailJobTitle').textContent = err.message;
+      }
+    }
+
+    function renderJobDetail(data) {
+      const job = data.job || {};
+      const stats = data.stats || {};
+      const suppliers = data.suppliers || [];
+      document.getElementById('detailJobId').textContent = job.job_id || job.id || '';
+      document.getElementById('detailJobTitle').textContent = job.file_name || job.fileName || 'Excel işi';
+      document.getElementById('detailJobMeta').textContent =
+        `${job.category || '—'} · ${job.region || '—'} · yaradılıb: ${job.created_at ? new Date(job.created_at).toLocaleString('az-AZ') : '—'}`;
+      const stopped = job.status === 'stopped';
+      const status = document.getElementById('detailJobStatus');
+      status.textContent = stopped ? 'Dayandırılıb' : 'Aktiv';
+      status.className = `badge ${stopped ? 'badge-stopped' : 'badge-active'}`;
+      const toggle = document.getElementById('detailToggleBtn');
+      toggle.textContent = stopped ? 'Davam etdir' : 'Dayandır';
+      toggle.className = `btn ${stopped ? 'btn-primary' : 'btn-danger'}`;
+
+      for (const [id, value] of Object.entries({
+        detailFound: stats.found || 0, detailSent: stats.sent || 0,
+        detailReplied: stats.replied || 0, detailWaiting: stats.waiting || 0,
+        detailFailed: stats.failed || 0
+      })) document.getElementById(id).textContent = value;
+
+      const progress = Number(stats.progress || 0);
+      document.getElementById('detailProgressText').textContent = `${progress}%`;
+      document.getElementById('detailProgressBar').style.width = `${progress}%`;
+      document.getElementById('detailSupplierCount').textContent = `${suppliers.length} satıcı`;
+      document.getElementById('detailUpdated').textContent =
+        `Son yenilənmə: ${new Date().toLocaleTimeString('az-AZ', { timeZone: 'Asia/Baku' })}`;
+
+      const statusText = {
+        found: 'Tapılıb', sent: 'Mesaj göndərilib', replied: 'Cavab verib',
+        failed: 'Göndərilmədi', skipped: 'Buraxılıb'
+      };
+      const body = document.getElementById('detailSupplierBody');
+      body.innerHTML = suppliers.length ? suppliers.map((s) => {
+        const stamp = s.replied_at || s.sent_at || s.discovered_at;
+        const note = s.last_message || s.error || '—';
+        const cls = s.status === 'replied' ? 'badge-active'
+          : s.status === 'failed' ? 'badge-stopped' : 'badge-neutral';
+        return `<tr>
+          <td class="px-4 py-3 font-semibold">${esc(s.supplier_name || 'Satıcı')}</td>
+          <td class="px-4 py-3 whitespace-nowrap">${esc(s.phone)}</td>
+          <td class="px-4 py-3"><span class="badge ${cls}">${esc(statusText[s.status] || s.status)}</span></td>
+          <td class="px-4 py-3 max-w-xs break-words">${esc(note)}</td>
+          <td class="px-4 py-3 muted whitespace-nowrap">${stamp ? new Date(stamp).toLocaleString('az-AZ') : '—'}</td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="5" class="px-4 py-7 text-center muted">Hələ satıcı qeydə alınmayıb. n8n hadisələri göndərdikdən sonra burada görünəcək.</td></tr>';
+
+      const events = data.events || [];
+      document.getElementById('detailEvents').innerHTML = events.length
+        ? events.map((e) => `<div class="flex gap-3 border-b line pb-2"><span class="muted whitespace-nowrap">${esc(e.time || '')}</span><span><b>${esc(e.type || '')}</b> · ${esc(e.supplier_name || e.phone || '')} ${esc(e.message || '')}</span></div>`).join('')
+        : '<div class="muted py-2">Hadisə yoxdur.</div>';
+    }
+
+    async function toggleDetailJobStatus() {
+      if (!activeDetailJobId) return;
+      const job = activeJobDetail?.job;
+      if (!job) return;
+      const endpoint = job.status === 'active' ? 'stop' : 'resume';
+      const res = await fetch(`/api/jobs/${encodeURIComponent(activeDetailJobId)}/${endpoint}`, { method: 'POST' });
+      if (res.ok) {
+        await refreshData(false);
+        await refreshJobDetail();
+        showToast(endpoint === 'stop' ? 'İş dayandırıldı.' : 'İş davam etdirildi.', endpoint === 'stop' ? 'warning' : 'success');
+      } else {
+        showToast('Status dəyişdirilmədi.', 'warning');
+      }
     }
 
     function openSimulateModal() {
@@ -688,13 +855,21 @@
                   <span class="px-2 py-0.5 rounded-md badge-neutral font-medium">${esc(job.category)}</span>
                   <span class="px-2 py-0.5 rounded-md badge-neutral">${esc(job.region)}</span>
                 </div>
+                <div class="grid grid-cols-3 gap-2 pt-2 text-center">
+                  <div class="rounded-lg bg-slate-50 p-2"><div class="text-base font-extrabold">${job.stats?.found || 0}</div><div class="text-[10px] muted">Satıcı</div></div>
+                  <div class="rounded-lg bg-slate-50 p-2"><div class="text-base font-extrabold">${job.stats?.sent || 0}</div><div class="text-[10px] muted">Göndərilib</div></div>
+                  <div class="rounded-lg bg-brand-soft p-2"><div class="text-base font-extrabold text-brand-dark">${job.stats?.replied || 0}</div><div class="text-[10px] muted">Cavab</div></div>
+                </div>
               </div>
-              <div class="grid grid-cols-2 gap-2">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <button onclick="toggleJobStatus('${esc(job.id)}')" class="btn ${stopped ? 'btn-primary' : 'btn-danger'} w-full">
                   ${stopped ? 'Davam Etdir' : 'Dayandır'}
                 </button>
                 <button onclick="deleteJob('${esc(job.id)}')" class="btn btn-outline w-full">
                   Bazadan Sil
+                </button>
+                <button onclick="openJobDetail('${esc(job.id)}')" class="btn btn-soft w-full">
+                  Statistikaya bax
                 </button>
               </div>
             </div>`;
