@@ -137,6 +137,9 @@
           <span id="lastSyncText" class="text-xs muted px-2">Yenilənir...</span>
           <button onclick="openSimulateModal()" class="btn btn-primary">+ Yeni Təklif Əlavə Et</button>
           <button onclick="document.getElementById('importFile').click()" class="btn btn-soft">Excel / CSV Yüklə</button>
+          <select id="exportJobSelect" class="select" style="width:auto; min-width:210px; max-width:280px" aria-label="Export üçün Excel siyahısını seç">
+            <option value="ALL">Bütün Excel siyahıları</option>
+          </select>
           <button onclick="exportComparisonCSV()" class="btn btn-outline">CSV Export</button>
           <button onclick="refreshData(true)" class="btn btn-outline">Yenilə</button>
           <input type="file" id="importFile" accept=".csv,.xlsx,.xls" class="hidden" onchange="handleImportFile(event)" />
@@ -452,6 +455,17 @@
       select.innerHTML = '<option value="ALL">Bütün siyahılar</option>' +
         state.jobs.map((j) => `<option value="${esc(j.id)}">${esc(j.id)} — ${esc(j.fileName)}</option>`).join('');
       if ([...select.options].some((o) => o.value === prev)) select.value = prev;
+
+      // CSV export üçün ayrıca seçim: cədvəldəki filtrlərdən asılı deyil.
+      const exportSelect = document.getElementById('exportJobSelect');
+      if (exportSelect) {
+        const exportPrev = exportSelect.value;
+        exportSelect.innerHTML = '<option value="ALL">Bütün Excel siyahıları</option>' +
+          state.jobs.map((j) => `<option value="${esc(j.id)}">${esc(j.id)} — ${esc(j.fileName)}</option>`).join('');
+        if ([...exportSelect.options].some((o) => o.value === exportPrev)) {
+          exportSelect.value = exportPrev;
+        }
+      }
     }
 
     async function toggleJobStatus(jobId) {
@@ -794,10 +808,15 @@
     /* ---------- CSV export ---------- */
 
     function exportComparisonCSV() {
-      const rows = visibleGroups.flatMap((g) => g.lines.map((l) => ({ g, l })));
+      // Export seçimi cədvəlin Job/Kateqoriya/Axtarış filtrlərindən müstəqildir.
+      const selectedJob = document.getElementById('exportJobSelect')?.value || 'ALL';
+      const exportGroups = selectedJob === 'ALL'
+        ? groups
+        : groups.filter((g) => String(g.job_id) === String(selectedJob));
+      const rows = exportGroups.flatMap((g) => (g.lines || []).map((l) => ({ g, l })));
 
       if (!rows.length) {
-        showToast('Yükləmək üçün təklif tapılmadı.', 'info');
+        showToast('Seçilmiş Excel siyahısında yükləmək üçün təklif tapılmadı.', 'info');
         return;
       }
 
@@ -831,14 +850,21 @@
         ].join(','));
       }
 
-      const grandTotal = visibleGroups.reduce((sum, g) => sum + Number(g.total || 0), 0);
+      const grandTotal = exportGroups.reduce((sum, g) => sum + Number(g.total || 0), 0);
       lines.push(['', '', '', '', '', '', '', 'YEKUN (endirimli)', num(grandTotal), '', '', ''].join(','));
 
       const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `procure_muqayise_${new Date().toISOString().slice(0, 10)}.csv`;
+      const selectedJobInfo = state.jobs.find((j) => String(j.id) === String(selectedJob));
+      const safeFileName = String(selectedJobInfo?.fileName || selectedJob)
+        .replace(/\\.[^.]+$/, '')
+        .replace(/[^a-zA-Z0-9_-]+/g, '_')
+        .replace(/^_+|_+$/g, '') || 'siyahi';
+      a.download = selectedJob === 'ALL'
+        ? `procure_butun_siyahilar_${new Date().toISOString().slice(0, 10)}.csv`
+        : `procure_${safeFileName}.csv`;
       document.body.appendChild(a);
       a.click();
       a.remove();
