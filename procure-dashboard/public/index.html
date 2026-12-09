@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SATINARMUD — Satınalma və Təklif Müqayisə Paneli</title>
+  <title>PROCURE AI | SATINARMUD — Satınalma İdarəetmə Paneli</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -129,14 +129,14 @@
                 <span class="h-2 w-2 rounded-full bg-brand animate-pulse"></span>Canlı
               </span>
             </div>
-            <p class="text-xs sm:text-sm muted mt-0.5">Təchizatçı təkliflərinin müqayisəsi</p>
+            <p class="text-xs sm:text-sm muted mt-0.5">PROCURE AI · Təchizatçı axtarışı və təkliflərin müqayisəsi</p>
           </div>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
           <span id="lastSyncText" class="text-xs muted px-2">Yenilənir...</span>
           <button onclick="openSimulateModal()" class="btn btn-primary">+ Yeni Təklif Əlavə Et</button>
-          <button onclick="document.getElementById('importFile').click()" class="btn btn-soft">Excel / CSV Yüklə</button>
+          <button onclick="document.getElementById('importFile').click()" class="btn btn-soft">Satıcı təkliflərini import et</button>
           <select id="exportJobSelect" class="select" style="width:auto; min-width:210px; max-width:280px" aria-label="Export üçün Excel siyahısını seç">
             <option value="ALL">Bütün Excel siyahıları</option>
           </select>
@@ -185,10 +185,10 @@
     <!-- Summary table -->
     <section class="card overflow-hidden">
       <div class="p-5 border-b line space-y-4">
-        <h2 class="text-base sm:text-lg font-bold">Satıcı Təklif Xülasəsi</h2>
+        <h2 class="text-base sm:text-lg font-bold">Satıcı təklifləri</h2>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
-            <label class="label">Excel Siyahısı (Job)</label>
+            <label class="label">Sorğu siyahısı</label>
             <select id="filterJob" onchange="renderAll()" class="select">
               <option value="ALL">Bütün siyahılar</option>
             </select>
@@ -316,7 +316,7 @@
       </div>
       <form id="quoteForm" onsubmit="handleAddQuote(event)" class="space-y-3">
         <div>
-          <label class="label">Excel Siyahısı (Job)</label>
+          <label class="label">Sorğu siyahısı</label>
           <select id="modalJobId" required class="select"></select>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
