@@ -13,6 +13,10 @@ const HTML_FILE = fs.existsSync(path.join(__dirname, 'public', 'index.html'))
 const APP_USER = process.env.APP_USER || 'admin';
 const APP_PASS = process.env.APP_PASS || '12345';
 const COOKIE_NAME = 'satinalmud_sid';
+// n8n üçün ayrıca API açarı. Railway Variables bölməsində N8N_API_KEY təyin edilməlidir.
+const N8N_API_KEY = cleanEnv(process.env.N8N_API_KEY || '');
+
+function cleanEnv(value) { return String(value || '').trim(); }
 
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true }));
@@ -152,6 +156,12 @@ function getActiveSession(req) {
 }
 
 function requireAuth(req, res, next) {
+  const suppliedKey = cleanText(req.headers['x-api-key']);
+  if (N8N_API_KEY && suppliedKey && suppliedKey.length === N8N_API_KEY.length) {
+    const a = Buffer.from(suppliedKey);
+    const b = Buffer.from(N8N_API_KEY);
+    if (crypto.timingSafeEqual(a, b)) return next();
+  }
   const sess = getActiveSession(req);
   if (sess) {
     req.session = sess;
@@ -300,6 +310,29 @@ function buildJobCardStats(jobId) {
 /* ---------------- Protected API Routes ---------------- */
 app.use('/api', requireAuth);
 
+// n8n sorğunu başladanda dashboard-da job yaradır.
+app.post('/api/jobs', (req, res) => {
+  const jid = cleanText(req.body?.job_id || req.body?.id, '');
+  if (!jid) return res.status(400).json({ ok: false, error: 'job_id tələb olunur' });
+  const job = ensureJobExists(jid, req.body || {});
+  job.file_name = cleanText(req.body?.file_name || req.body?.fileName, job.file_name);
+  job.fileName = job.file_name;
+  job.category = cleanText(req.body?.category, job.category || 'Avtomatik');
+  job.region = cleanText(req.body?.region, job.region || 'Bakı');
+  job.status = cleanText(req.body?.status, job.status || 'active');
+  saveState();
+  return res.json({ ok: true, job });
+});
+
+// n8n hər satıcıya göndərişdən əvvəl job-un dayandırılıb-dayandırılmadığını yoxlayır.
+app.get('/api/jobs/status', (req, res) => {
+  const jid = cleanText(req.query?.job_id, '');
+  if (!jid) return res.status(400).json({ ok: false, error: 'job_id tələb olunur' });
+  const job = findJob(jid);
+  if (!job) return res.status(404).json({ ok: false, error: 'Job tapılmadı', active: false, status: 'missing' });
+  return res.json({ ok: true, job_id: jid, status: job.status || 'active', active: (job.status || 'active') === 'active' });
+});
+
 app.get('/api/settings', (req, res) => {
   res.json({
     ok: true,
@@ -414,13 +447,44 @@ app.post('/api/jobs/:jobId/events', (req, res) => {
   const supplierName = cleanText(req.body?.supplier_name, 'Satıcı');
   const phone = cleanText(req.body?.phone, '');
   const message = cleanText(req.body?.message, '');
-  const key = phone || supplierName || ('sup-' + crypto.randomBytes(3).toString('hex'));
 
+  // Tapılmış satıcıları bir-bir qeyd et; boş telefonla saxta 'Satıcı' yaratma.
+  if (type === 'suppliers_found' && Array.isArray(req.body?.suppliers)) {
+    let added = 0;
+    for (const item of req.body.suppliers) {
+      const itemPhone = cleanText(item?.phone, '');
+      const itemName = cleanText(item?.supplier_name || item?.shop_name, 'Satıcı');
+      if (!itemPhone) continue;
+      if (!state.jobSuppliers[jid][itemPhone]) {
+        state.jobSuppliers[jid][itemPhone] = {
+          key: itemPhone, supplier_name: itemName, phone: itemPhone, category: cleanText(item?.category, ''),
+          status: 'found', messages_sent: 0, replies_received: 0, errors_count: 0,
+          first_seen_at: new Date().toISOString(), updated_at: new Date().toISOString(), last_note: '', last_error: ''
+        };
+        added++;
+      } else {
+        const existing = state.jobSuppliers[jid][itemPhone];
+        existing.supplier_name = itemName || existing.supplier_name;
+        existing.category = cleanText(item?.category, existing.category || '');
+        existing.updated_at = new Date().toISOString();
+      }
+    }
+    state.jobEvents[jid].unshift({
+      id: 'EVT-' + crypto.randomBytes(4).toString('hex'), time: nowTimeAz(), type,
+      supplier_name: `${added} satıcı tapıldı`, phone: '', message: message || `${added} unikal satıcı qeyd edildi`
+    });
+    if (state.jobEvents[jid].length > 200) state.jobEvents[jid] = state.jobEvents[jid].slice(0, 200);
+    saveState();
+    return res.json({ ok: true, added, total: Object.keys(state.jobSuppliers[jid]).length });
+  }
+
+  const key = phone || supplierName || ('sup-' + crypto.randomBytes(3).toString('hex'));
   if (!state.jobSuppliers[jid][key]) {
     state.jobSuppliers[jid][key] = {
       key,
       supplier_name: supplierName,
       phone,
+      category: cleanText(req.body?.category, ''),
       status: 'found',
       messages_sent: 0,
       replies_received: 0,
@@ -435,6 +499,7 @@ app.post('/api/jobs/:jobId/events', (req, res) => {
   const sup = state.jobSuppliers[jid][key];
   sup.supplier_name = supplierName || sup.supplier_name;
   sup.phone = phone || sup.phone;
+  if (req.body?.category) sup.category = cleanText(req.body.category);
   sup.updated_at = new Date().toISOString();
 
   if (type === 'message_sent' || type === 'sent') {
