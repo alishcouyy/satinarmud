@@ -306,6 +306,12 @@ function getJobId(job) {
   return job.job_id || job.id;
 }
 
+function normalizeJobStatus(value) {
+  if (value === 'stopped') return 'stopped';
+  if (value === 'search_stopped') return 'search_stopped';
+  return 'active';
+}
+
 function findJob(jobId) {
   return state.jobs.find((j) => getJobId(j) === jobId) || null;
 }
@@ -378,7 +384,7 @@ app.get('/api/jobs/status', (req, res) => {
   }
 
   return res.json({
-    status: targetJob.status === 'stopped' ? 'stopped' : 'active',
+    status: normalizeJobStatus(targetJob.status),
     job_id: getJobId(targetJob),
     file_name: targetJob.file_name || targetJob.fileName || ''
   });
@@ -391,7 +397,7 @@ app.post('/api/jobs', (req, res) => {
   const fileName = cleanText(body.file_name || body.fileName, 'materials.xlsx');
   const category = cleanText(body.category, 'auto');
   const region = cleanText(body.region, 'Bakı');
-  const status = body.status === 'stopped' ? 'stopped' : 'active';
+  const status = normalizeJobStatus(body.status);
 
   const existing = findJob(jobId);
   if (existing) {
@@ -527,6 +533,21 @@ app.post('/api/jobs/:jobId/events', (req, res) => {
     stats: getJobStats(job),
     suppliers: job.suppliers
   });
+});
+
+/*
+ * Yalnız axtarışı dayandırır: yeni satıcılara mesaj getmir,
+ * amma artıq yazılmış satıcıların cavabları qəbul olunur və bazaya yazılır.
+ * n8n /api/jobs/status cavabında status = "search_stopped" görür.
+ */
+app.post('/api/jobs/:jobId/stop-search', (req, res) => {
+  const job = findJob(req.params.jobId);
+  if (!job) return res.status(404).json({ ok: false, error: 'Job tapılmadı' });
+
+  job.status = 'search_stopped';
+  addLog('info', `${getJobId(job)} (${job.file_name || job.fileName}) üzrə axtarış dayandırıldı. Yeni satıcıya mesaj getməyəcək, gələn cavablar qeyd olunacaq.`);
+  saveStateToDisk();
+  return res.json({ ok: true, job });
 });
 
 app.post('/api/jobs/:jobId/stop', (req, res) => {
