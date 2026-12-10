@@ -45,6 +45,8 @@
     .btn-soft:hover { background: #D3F1E2; }
     .btn-danger { background: #fff; color: #B42318; border: 1px solid #FECDCA; }
     .btn-danger:hover { background: #FEF3F2; }
+    .btn-warn { background: #fff; color: #B54708; border: 1px solid #FEDF89; }
+    .btn-warn:hover { background: #FFFAEB; }
 
     .input, .select {
       width: 100%; border-radius: .75rem; padding: .55rem .85rem; font-size: .82rem;
@@ -56,6 +58,7 @@
     .badge { font-size: .68rem; font-weight: 700; padding: .2rem .55rem; border-radius: 999px; }
     .badge-active { background: #E7F7EF; color: #0E8A59; border: 1px solid #BFE9D4; }
     .badge-stopped { background: #FEF3F2; color: #B42318; border: 1px solid #FECDCA; }
+    .badge-search { background: #FFFAEB; color: #B54708; border: 1px solid #FEDF89; }
     .badge-best { background: #16A36A; color: #fff; }
     .badge-neutral { background: #F2F4F7; color: #344054; }
 
@@ -263,7 +266,9 @@
             <span id="detailUpdated" class="text-xs muted"></span>
           </div>
           <div class="flex flex-wrap gap-2">
+            <button id="detailSearchStopBtn" class="btn btn-warn" onclick="detailJobAction('stop-search')">Axtarışı dayandır</button>
             <button id="detailToggleBtn" class="btn btn-danger" onclick="toggleDetailJobStatus()">Dayandır</button>
+            <button id="detailFullStopBtn" class="btn btn-danger" style="display:none" onclick="detailJobAction('stop')">Tam dayandır</button>
             <button class="btn btn-outline" onclick="refreshJobDetail()">Yenilə</button>
           </div>
         </div>
@@ -496,7 +501,7 @@
           fileName: j.file_name || j.fileName || 'materials.xlsx',
           category: normalizeCategory(j.category),
           region: j.region || 'Bakı',
-          status: j.status === 'stopped' ? 'stopped' : 'active',
+          status: j.status === 'stopped' ? 'stopped' : j.status === 'search_stopped' ? 'search_stopped' : 'active',
           stats: { found, sent, replied, waiting, failed, progress }
         };
       });
@@ -553,14 +558,22 @@
       const job = state.jobs.find((j) => j.id === jobId);
       if (!job) return;
       const endpoint = job.status === 'active' ? 'stop' : 'resume';
+      return jobAction(jobId, endpoint);
+    }
+
+    // endpoint: 'stop-search' (yalnız axtarış), 'stop' (tam), 'resume' (davam)
+    async function jobAction(jobId, endpoint) {
       const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/${endpoint}`, { method: 'POST' });
       if (res.ok) {
         await refreshData(false);
-        showToast(
-          endpoint === 'stop' ? `${jobId} dayandırıldı.` : `${jobId} yenidən aktiv edildi.`,
-          endpoint === 'stop' ? 'warning' : 'success'
-        );
+        const msg = endpoint === 'stop-search' ? `${jobId} üzrə axtarış dayandırıldı. Cavablar qəbul olunur.`
+          : endpoint === 'stop' ? `${jobId} tam dayandırıldı.`
+          : `${jobId} yenidən aktiv edildi.`;
+        showToast(msg, endpoint === 'resume' ? 'success' : 'warning');
+        return true;
       }
+      showToast('Status dəyişdirilmədi.', 'warning');
+      return false;
     }
 
     async function deleteJob(jobId) {
@@ -626,12 +639,16 @@
       document.getElementById('detailJobMeta').textContent =
         `${job.category || '—'} · ${job.region || '—'} · yaradılıb: ${job.created_at ? new Date(job.created_at).toLocaleString('az-AZ') : '—'}`;
       const stopped = job.status === 'stopped';
+      const searchStopped = job.status === 'search_stopped';
       const status = document.getElementById('detailJobStatus');
-      status.textContent = stopped ? 'Dayandırılıb' : 'Aktiv';
-      status.className = `badge ${stopped ? 'badge-stopped' : 'badge-active'}`;
+      status.textContent = stopped ? 'Dayandırılıb' : searchStopped ? 'Axtarış dayandı · cavablar gəlir' : 'Aktiv';
+      status.className = `badge ${stopped ? 'badge-stopped' : searchStopped ? 'badge-search' : 'badge-active'}`;
       const toggle = document.getElementById('detailToggleBtn');
-      toggle.textContent = stopped ? 'Davam etdir' : 'Dayandır';
-      toggle.className = `btn ${stopped ? 'btn-primary' : 'btn-danger'}`;
+      const isRunning = !stopped && !searchStopped;
+      toggle.textContent = isRunning ? 'Dayandır' : 'Davam etdir';
+      toggle.className = `btn ${isRunning ? 'btn-danger' : 'btn-primary'}`;
+      document.getElementById('detailSearchStopBtn').style.display = isRunning ? '' : 'none';
+      document.getElementById('detailFullStopBtn').style.display = searchStopped ? '' : 'none';
 
       const foundVal = stats.found ?? stats.suppliers_found ?? 0;
       const sentVal = stats.sent ?? stats.messages_sent ?? 0;
@@ -693,14 +710,13 @@
       const job = activeJobDetail?.job;
       if (!job) return;
       const endpoint = job.status === 'active' ? 'stop' : 'resume';
-      const res = await fetch(`/api/jobs/${encodeURIComponent(activeDetailJobId)}/${endpoint}`, { method: 'POST' });
-      if (res.ok) {
-        await refreshData(false);
-        await refreshJobDetail();
-        showToast(endpoint === 'stop' ? 'İş dayandırıldı.' : 'İş davam etdirildi.', endpoint === 'stop' ? 'warning' : 'success');
-      } else {
-        showToast('Status dəyişdirilmədi.', 'warning');
-      }
+      await detailJobAction(endpoint);
+    }
+
+    async function detailJobAction(endpoint) {
+      if (!activeDetailJobId) return;
+      const ok = await jobAction(activeDetailJobId, endpoint);
+      if (ok) await refreshJobDetail();
     }
 
     function openSimulateModal() {
@@ -860,7 +876,7 @@
     }
 
     function renderAll() {
-      const activeCount = state.jobs.filter((j) => j.status === 'active').length;
+      const activeCount = state.jobs.filter((j) => j.status === 'active' || j.status === 'search_stopped').length;
       document.getElementById('kpiActiveJobs').textContent = activeCount;
       document.getElementById('kpiTotalJobs').textContent = `/ ${state.jobs.length} cəmi siyahı`;
       document.getElementById('kpiTotalQuotes').textContent = `${state.quotes.length} təklif sətri`;
@@ -871,6 +887,8 @@
       } else {
         jobsGrid.innerHTML = state.jobs.map((job) => {
           const stopped = job.status === 'stopped';
+          const searchStopped = job.status === 'search_stopped';
+          const running = !stopped && !searchStopped;
           return `
             <div class="card p-5 flex flex-col justify-between gap-4">
               <div class="space-y-2">
@@ -879,8 +897,8 @@
                     <span class="text-[11px] font-semibold muted">${esc(job.id)}</span>
                     <h3 class="text-sm font-bold break-all">${esc(job.fileName)}</h3>
                   </div>
-                  <span class="badge shrink-0 ${stopped ? 'badge-stopped' : 'badge-active'}">
-                    ${stopped ? 'Dayandırılıb' : 'Aktiv'}
+                  <span class="badge shrink-0 ${stopped ? 'badge-stopped' : searchStopped ? 'badge-search' : 'badge-active'}">
+                    ${stopped ? 'Dayandırılıb' : searchStopped ? 'Axtarış dayandı' : 'Aktiv'}
                   </span>
                 </div>
                 <div class="flex flex-wrap gap-2 text-xs">
@@ -893,9 +911,11 @@
                   <div class="rounded-lg bg-brand-soft p-2"><div class="text-base font-extrabold text-brand-dark">${job.stats?.replied || 0}</div><div class="text-[10px] muted">Cavab</div></div>
                 </div>
               </div>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <button onclick="toggleJobStatus('${esc(job.id)}')" class="btn ${stopped ? 'btn-primary' : 'btn-danger'} w-full">
-                  ${stopped ? 'Davam Etdir' : 'Dayandır'}
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                ${running ? `<button onclick="jobAction('${esc(job.id)}','stop-search')" class="btn btn-warn w-full">Axtarışı dayandır</button>` : ''}
+                ${searchStopped ? `<button onclick="jobAction('${esc(job.id)}','stop')" class="btn btn-danger w-full">Tam dayandır</button>` : ''}
+                <button onclick="toggleJobStatus('${esc(job.id)}')" class="btn ${running ? 'btn-danger' : 'btn-primary'} w-full">
+                  ${running ? 'Dayandır' : 'Davam Etdir'}
                 </button>
                 <button onclick="deleteJob('${esc(job.id)}')" class="btn btn-outline w-full">
                   Bazadan Sil
