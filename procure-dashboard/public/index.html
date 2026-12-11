@@ -701,7 +701,7 @@
 
       const events = data.events || [];
       document.getElementById('detailEvents').innerHTML = events.length
-        ? events.map((e) => `<div class="flex gap-3 border-b line pb-2"><span class="muted whitespace-nowrap">${esc(e.time || '')}</span><span><b>${esc(e.type || '')}</b> · ${esc(e.supplier_name || e.phone || '')} ${esc(e.message || '')}</span></div>`).join('')
+        ? events.map((e) => `<div class="flex gap-3 border-b line pb-2"><span class="muted whitespace-nowrap">${esc(e.time || '')}</span><span><b>${esc(({ supplier_found: 'Satıcı tapıldı', message_sent: 'Mesaj göndərildi', reply_received: 'Cavab gəldi', send_failed: 'Göndərilmədi', supplier_skipped: 'Buraxıldı' })[e.type] || e.type || '')}</b> · ${esc(e.supplier_name || e.phone || '')} ${esc(e.message || '')}</span></div>`).join('')
         : '<div class="muted py-2">Hadisə yoxdur.</div>';
     }
 
